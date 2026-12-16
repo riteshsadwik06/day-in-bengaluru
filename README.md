@@ -1,6 +1,8 @@
-# A Day in Bengaluru: live scorecard
+# A Day in Bengaluru
 
-Players use their phones as a scorecard. The facilitator's laptop or projector shows the City card, timer, vote and debrief. No app to install and no player sign-in.
+**Live the day** is for one person, with no facilitator: pick someone, live their day a moment at a time, and see what the same moments cost other people. The scenes are in `storydata.js`.
+
+**Play in a room** is the group game. Players use their phones as a scorecard. The facilitator's laptop or projector shows the City card, timer, vote and debrief. No app to install and no player sign-in.
 
 ## Where it lives
 
@@ -25,10 +27,16 @@ Everything is in `data.js`: starting meters, task costs, cards, actions per roun
 
 After a few playtests, replace the `typical` scores with the real average for each persona. The current ones come from a simulation.
 
+## Still to check
+
+Shantha's and Kavya's scenes were written for the game. Check them with domestic workers and first-generation students before a public launch. Manju's and Tanya's draw on the team's research, but the scenes themselves are new.
+
 ## Data kept
+
+Live the day stores nothing online.
 
 Each game stores the first names players type, their moves and their votes. The facilitator's "Copy results" button leaves names out. To clear old games, delete `rooms` in the database's Data tab.
 
 ## Files
 
-`data.js` numbers and cards, `engine.js` rules, `bots.js` practice players, `net.js` live sync, `app.js` screens, `style.css` look, `qr.js` QR codes (qrcode-generator, MIT licence), `test/test.js` rule checks (run `node test/test.js`).
+`data.js` numbers and cards, `storydata.js` story scenes, `story.js` story rules, `storyui.js` story screens, `engine.js` rules, `bots.js` practice players, `net.js` live sync, `app.js` screens, `style.css` look, `qr.js` QR codes (qrcode-generator, MIT licence), `test/test.js` rule checks (run `node test/test.js` and `node test/story.test.js`).

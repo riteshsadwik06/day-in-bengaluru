@@ -24,7 +24,7 @@
     net = NET.solo(onLog); me = "me"; hostId = "host"; mode = "solo"; view = "phone"; lastLog = 0; ui = {};
     host({ a: "create", seed: Math.floor(Math.random() * 1e9) }); send({ a: "join", name: "You", persona });
     ["Asha", "Ravi", "Meera", "Imran", "Divya", "John", "Lakshmi"].forEach((n, i) => send({ a: "join", name: n, bot: true }, "b" + i));
-    clearInterval(botTimer); botTimer = setInterval(() => { if (!S || S.phase === "end") return; const ids = Object.keys(S.players).filter(i => i !== me).sort(() => Math.random() - .5); for (const i of ids) { const m = BOTS.move(S, i); if (m) { if (m.a === "ask" && m.to === me && (Math.random() < .5 || S.players[me].sit)) continue; send(m, i); break; } } }, 900);
+    clearInterval(botTimer); botTimer = setInterval(() => { if (!S || S.phase === "end") return; const ids = Object.keys(S.players).filter(i => i !== me).sort(() => Math.random() - .5); for (const i of ids) { const m = BOTS.move(S, i); if (m) { if (m.a === "ask" && m.to === me && (Math.random() < .75 || S.round === 1 || (S.players[me].life && !S.players[me].life.done))) continue; send(m, i); break; } } }, 900);
     scrollTo(0, 0);
   }
   async function startHost() {
@@ -39,7 +39,7 @@
   }
 
   /* pieces */
-  const clock = () => { if (!S || S.phase !== "act" || !S.started) return ""; const s = Math.max(0, Math.round(S.minutes * 60 - (Date.now() - S.started) / 1000)); return s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "Time's up"; };
+  const clock = () => { if (!S || mode === "solo" || S.phase !== "act" || !S.started) return ""; const s = Math.max(0, Math.round(S.minutes * 60 - (Date.now() - S.started) / 1000)); return s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "Time's up"; };
   const btn = (label, data, cls = "", off = false) => `<button class="${cls}" ${Object.entries(data).map(([k, v]) => `data-${k}="${esc(v)}"`).join(" ")} ${off ? "disabled" : ""}>${label}</button>`;
   const when = () => S.round ? `${DATA.rounds[S.round - 1][0]}, ${DATA.rounds[S.round - 1][1].toLowerCase()}` : "Before dawn";
   const meters = p => `<div class="meters">${K.map(k => `<div class="${p.m[k] === 0 ? "dry" : ""}"><span>${M[k]}</span><strong>${p.m[k]}</strong><div class="pips" aria-hidden="true">${"<i class=f></i>".repeat(p.m[k])}${"<i></i>".repeat(10 - p.m[k])}</div></div>`).join("")}</div>`;
@@ -63,16 +63,38 @@
     if (!p || p.gone) return `<main class="plain"><h1>Join the game</h1><p>Game code ${esc(code)}. ${S.round ? "The day has already started, so you begin 2 Time behind." : "You'll be given one of four people to be."}</p><form id="join"><label for="name">Your name</label><input id="name" maxlength="18" autocomplete="off" value="${esc(ui.name || store.get("dib-name") || "")}" required><button class="main">Join</button></form></main>`;
     const c = P[p.persona], why = ENGINE.blocked(S, p), solo = mode === "solo";
     let body = "";
-    if (S.phase === "lobby") body = `<section><h2>You are ${c.name}</h2><p>${c.life}</p>${powers(c)}<p>Guess how ${c.name}'s day will go, and look at a neighbour's meters. They won't match yours.</p><details><summary>Swap persona, no reason needed</summary><div class="choose">${DATA.order.filter(k => k !== p.persona).map(k => btn(P[k].name, { a: "persona", k })).join("")}</div></details></section>${solo ? "" : `<p class="wait">Waiting for the facilitator to start the day.</p>`}${how()}`;
-    if (S.phase === "news") body = cityCard(false) + shield(p) + dry(p) + `<p class="wait">${solo ? "When you're ready, start the round below." : "The facilitator will start the round."}</p>`;
-    if (S.phase === "between") body = `<section><h2>Round ${S.round} is over</h2><p>${Object.keys(p.done).length} of 16 tasks done so far.</p></section>` + dry(p) + changes(p);
+    if (S.phase === "lobby") body = intro(p, c, solo);
+    if (S.phase === "news") body = news(p) + shield(p) + dry(p) + (solo ? "" : `<p class="wait">The facilitator will start the round.</p>`);
+    if (S.phase === "between") body = recap(p) + dry(p) + (solo || p.dry ? "" : `<p class="wait">Wait for the next City card.</p>`);
     if (S.phase === "vote") body = voteCards(false) + dry(p);
-    if (S.phase === "act") body = (p.sit ? `<section class="alert"><h2>You're sitting this round out</h2><p>A meter hit 0, so no tasks of your own. You can still help other people, and get paid for it.</p></section>` : life(p)) + (p.sit ? "" : `<p class="acts"><b>${R.actionsPerRound - p.acts}</b> of ${R.actionsPerRound} things left to do this round</p>`) + tools(p) + waiting(p) + tasks(p, why) + changes(p);
+    if (S.phase === "act") body = p.sit ? `<section class="alert"><h2>You're sitting this round out</h2><p>A meter hit 0, so no tasks for you. You can still say yes when others ask for help, and get paid.</p></section>` : p.life && !p.life.done ? waiting(p) + life(p) + tools(p) : goal(p) + waiting(p) + tasks(p, why) + tools(p) + changes(p);
     if (S.phase === "end") body = myEnd(p);
     return `<div class="phone" style="--p:${c.colour}"><header class="top"><div class="id"><div><h1>${c.name}</h1><span>${esc(p.name)}, ${c.type.replace(/^[A-Z](?=[a-z])/, x => x.toLowerCase())}</span></div><div class="time"><b class="clock">${clock()}</b><span>${S.round ? `Round ${S.round}, ${when()}` : "Before 6 am"}</span></div></div>${meters(p)}</header><main>${body}</main></div>${incoming(p)}${askSheet(p)}`;
   }
   const powers = c => `<dl class="powers"><div><dt>${c.asset[0]}</dt><dd>${c.asset[1]}</dd></div><div><dt>${c.limit[0]}</dt><dd>${c.limit[1]}</dd></div></dl>`;
-  const how = () => `<section><h2>How it works</h2><ul class="plainlist"><li>Each round, do up to ${R.actionsPerRound} tasks. Walk to the station first, then tick it here.</li><li>Four tasks need another person. Find them, agree a price out loud, then send the request.</li><li>If a meter hits 0, you sit out a round or take your one loan.</li><li>At the end you're scored against a typical day for your own persona, not against richer ones.</li></ul></section>`;
+  const typical = p => R.typical[p.persona];
+  function intro(p, c, solo) {
+    const i = ui.intro || 0, dots = `<p class="steps" aria-label="Step ${i + 1} of 3">${[0, 1, 2].map(n => `<i class="${n === i ? "on" : ""}"></i>`).join("")}</p>`;
+    const pages = [
+      `<h2>Today you are ${c.name}</h2><p class="lead">${c.life}</p><p>The four numbers above are what ${c.name} wakes up with. Other people start with different ones.</p><details><summary>Be someone else</summary><div class="choose">${DATA.order.filter(k => k !== p.persona).map(k => btn(P[k].name, { a: "persona", k })).join("")}</div></details>`,
+      `<h2>Your goal</h2><ul class="plainlist lead"><li>Get as many of the day's tasks done as you can.</li><li>Don't let any of your four numbers fall to 0.</li></ul><p>Every task costs you something. At the end you're compared with a typical ${c.name}'s day, so you aren't racing people who started with more.</p>`,
+      `<h2>Each round has three steps</h2><ol class="three"><li><b>News</b><span>Something happens in the city. See what it does to you.</span></li><li><b>Choose ${R.actionsPerRound} tasks</b><span>Some you do alone. Four need another person: find them and agree a price.</span></li><li><b>Bell</b><span>The round ends. There are ${R.rounds} rounds, from 6 am to 10 pm.</span></li></ol>${powers(c)}`
+    ];
+    return `<section class="intro">${pages[i]}${dots}<div class="two">${i ? btn("Back", { a: "intro", i: i - 1 }) : ""}${i < 2 ? btn("Next", { a: "intro", i: i + 1 }, "main") : solo ? btn("Start the day", { h: "next" }, "main") : ""}</div>${i === 2 && !solo ? `<p class="wait">You're ready. Waiting for the facilitator to start.</p>` : ""}</section>`;
+  }
+  function news(p) {
+    const c = DATA.city[S.city], me = c[p.persona], safe = P[p.persona].shield && me && me[0].t < 0;
+    return `<section class="city"><header>News, ${when()}</header><h2>${c.n}</h2><p>${c.x}</p>${c.election ? "" : `<div class="foryou"><span>What it does to you</span><strong>${safe ? "You know a way round the Time loss" : effect(me[0])}</strong>${me[1] && !safe ? `<small>${me[1][0].toUpperCase() + me[1].slice(1)}</small>` : ""}</div><details><summary>What it does to everyone else</summary><ul class="rows">${DATA.order.filter(k => k !== p.persona).map(k => `<li>${dot(k)}<span class="who">${P[k].name}</span><span>${effect(c[k][0])}${c[k][1] ? ` <small>${c[k][1]}</small>` : ""}</span></li>`).join("")}</ul></details>`}</section>`;
+  }
+  function recap(p) {
+    const done = Object.entries(p.done).filter(([, d]) => d.round === S.round).map(([q]) => taskName(p, q)), s = ENGINE.score(p);
+    return `<section><h2>Round ${S.round} of ${R.rounds} is over</h2><p>${done.length ? `You did: ${list(done.map(x => x.toLowerCase()))}.` : "You didn't get anything done this round."}</p>${scoreLine(p, s)}</section>${changes(p)}`;
+  }
+  const scoreLine = (p, s) => `<div class="sofar"><p><b>${s.total}</b> points so far<span>A typical ${P[p.persona].name} ends on ${s.typical}</span></p><div class="bar"><i style="width:${Math.min(100, Math.max(0, s.total / s.typical * 100))}%"></i></div></div>`;
+  function goal(p) {
+    const left = R.actionsPerRound - p.acts, low = K.filter(k => p.m[k] <= 1), zero = low.filter(k => p.m[k] === 0);
+    return `<section class="goal"><h2>${left ? `Choose ${left} ${left < R.actionsPerRound ? "more " : ""}task${left === 1 ? "" : "s"}` : "You're done for this round"}</h2>${zero.length ? `<p class="need"><b>${list(zero.map(k => M[k]))} ${zero.length > 1 ? "are" : "is"} at 0.</b> Get ${zero.length > 1 ? "them" : "it"} above 0 before the bell, or you'll have to take a loan or sit out.</p>` : low.length ? `<p><b>Careful:</b> ${list(low.map(k => M[k]))} ${low.length > 1 ? "are" : "is"} almost gone.</p>` : left ? "" : `<p>You can still say yes when others ask you for help.</p>`}</section>`;
+  }
   function shield(p) { if (!P[p.persona].shield || DATA.city[S.city].election) return ""; const to = S.shield[p.id]; return `<section><h3>Street knowledge</h3><p>You ignore this card's Time loss. Choose one player to tip off, so they ignore it too.</p><div class="choose">${ENGINE.alive(S).filter(q => q.id !== p.id).map(q => btn(`${dot(q.persona)}${esc(q.name)}`, { a: "shield", to: q.id }, to === q.id ? "on" : "")).join("")}</div></section>`; }
   function dry(p) {
     if (p.mustSit) return `<section class="alert"><h2>You'll sit out the next round</h2><p>You can still help others.</p></section>`;
@@ -81,7 +103,7 @@
   }
   function life(p) {
     if (!p.life || p.life.done) return ""; const c = ENGINE.lifeCard(p), q = c.ask, one = c.o.length === 1 && !q, b = ENGINE.busy(S, p), poor = q && p.m.m < (q.price || 0);
-    return `<section class="life"><header>Life card: only for you</header><h2>${c.n}</h2><p>${c.x}</p><div class="opts">${q ? btn(`${q.l}${q.need ? ` (${p.life.signed.length} of ${q.need})` : ""}<small>${[q.price ? `Pay them ${q.price} Money` : "", q.get ? effect(q.get).replace(/<\/?b[^>]*>/g, "") : "", q.helper ? `They lose ${amt(q.helper)}` : ""].filter(Boolean).join(". ") || "Costs nothing, if they agree"}</small>`, { a: "askopen", kind: "life" }, "", !!b || poor) : ""}${c.o.map((o, i) => btn(`${one ? "Take it" : o.l}<small>${effect(o.d).replace(/<\/?b[^>]*>/g, "")}</small>`, { a: "life", o: i }, "", !!b)).join("")}${p.network ? btn("Use your worker network<small>Cancels this card. Once a game.</small>", { a: "network", to: p.id }) : ""}</div></section>`;
+    return `<section class="life"><header>This only happens to you</header><h2>${c.n}</h2><p>${c.x}</p><div class="opts">${q ? btn(`${q.l}${q.need ? ` (${p.life.signed.length} of ${q.need})` : ""}<small>${[q.price ? `Pay them ${q.price} Money` : "", q.get ? effect(q.get).replace(/<\/?b[^>]*>/g, "") : "", q.helper ? `They lose ${amt(q.helper)}` : ""].filter(Boolean).join(". ") || "Costs nothing, if they agree"}</small>`, { a: "askopen", kind: "life" }, "", !!b || poor) : ""}${c.o.map((o, i) => btn(`${one ? "Take it" : o.l}<small>${effect(o.d).replace(/<\/?b[^>]*>/g, "")}</small>`, { a: "life", o: i }, "", !!b)).join("")}${p.network ? btn("Use your worker network<small>Cancels this card. Once a game.</small>", { a: "network", to: p.id }) : ""}</div></section>`;
   }
   function tools(p) {
     const c = P[p.persona], o = []; if (c.convert) o.push(btn(`${c.convert.label}: ${amt(c.convert.pay)} for ${amt(c.convert.get)}`, { a: "convert" }, "", !ENGINE.can(p, c.convert.pay)));
@@ -96,11 +118,14 @@
       if (done) return `<li class="done"><span><b>${n}</b><small>Done${done.with && S.players[done.with] ? ` with ${esc(S.players[done.with].name)}` : ""}${done.price ? ` for ${done.price} Money` : ""}</small></span><svg viewBox="0 0 24 24" role="img" aria-label="Done"><path d="M4 13l5 5L20 6"/></svg></li>`;
       if (s.with) { const swap = s.with === p.persona, h = ENGINE.helpers(S, p, q), tw = swap && ENGINE.twins(S, p).length; return `<li class="with"><span><b>${n}</b><small>${swap ? (tw ? `With another ${P[s.with].name}` : "With anyone, as there's no other " + P[s.with].name) + ". You both gain 1 on any meter" : `Find a ${P[s.with].name} and agree a price`}</small></span>${btn("Ask", { a: "askopen", kind: "square", sq: q }, "", !!why || !!ENGINE.busy(S, p) || !h.length)}</li>`; }
       const c = ENGINE.cost(S, p, q), ok = ENGINE.can(p, c.pay), alt = c.or && ENGINE.can(p, c.or);
-      return `<li><span><b>${n}</b><small>${payWords(c.pay)}${c.extra ? ` (${c.extra})` : ""}${c.or ? `, or ${amt(c.or)}` : ""}${K.some(k => c.get[k]) ? `. <em>Get ${amt(c.get)}</em>` : ""}${c.note ? `. ${c.note[0].toUpperCase() + c.note.slice(1)}` : ""}</small>${!ok && !alt ? `<small class="need">Needs ${ENGINE.short(p, c.pay)}</small>` : ""}</span><span class="do">${c.or ? btn(`Pay ${amt(c.pay)}`, { a: "tick", sq: q }, "", !!why || !ok) + btn(`Pay ${amt(c.or)}`, { a: "tick", sq: q, or: 1 }, "", !!why || !alt) : btn("Do it", { a: "tick", sq: q }, "", !!why || !ok)}</span></li>`;
+      return `<li><span><b>${n}</b><small>${at(q)}</small><small class="cost">${payWords(c.pay)}${c.extra ? ` (${c.extra})` : ""}${c.or ? `, or ${amt(c.or)}` : ""}${K.some(k => c.get[k]) ? `, <em>get ${amt(c.get)}</em>` : ""}</small>${!ok && !alt ? `<small class="need">Needs ${ENGINE.short(p, c.pay)}</small>` : ""}</span><span class="do">${c.or ? btn(`Pay ${amt(c.pay)}`, { a: "tick", sq: q }, "", !!why || !ok) + btn(`Pay ${amt(c.or)}`, { a: "tick", sq: q, or: 1 }, "", !!why || !alt) : btn("Do it", { a: "tick", sq: q }, "", !!why || !ok)}</span></li>`;
     };
-    const at = q => DATA.costs[p.persona][q]?.at || SQ[q].at, all = Object.keys(SQ), tog = all.filter(q => SQ[q].with);
-    const group = (t, a) => a.length ? `<section class="tasks"><h2>${t}</h2><ul>${a.map(row).join("")}</ul></section>` : "";
-    return (why && !p.sit && !(p.life && !p.life.done) ? `<p class="wait">${why}. You can still help others.</p>` : "") + group("With someone else", tog) + DATA.stations.map(s => group(s, all.filter(q => !SQ[q].with && at(q) === s))).join("");
+    const at = q => DATA.costs[p.persona][q]?.at || SQ[q].at, all = Object.keys(SQ), done = all.filter(q => p.done[q]), open = all.filter(q => !p.done[q]);
+    const tog = open.filter(q => SQ[q].with), own = open.filter(q => !SQ[q].with), ok = q => { const c = ENGINE.cost(S, p, q); return ENGINE.can(p, c.pay) || (c.or && ENGINE.can(p, c.or)); };
+    const near = (x, y) => DATA.stations.indexOf(at(x)) - DATA.stations.indexOf(at(y)), yes = own.filter(ok).sort(near), no = own.filter(q => !ok(q)).sort(near), tab = ui.tab || "own";
+    const ul = a => `<ul>${a.map(row).join("")}</ul>`, fold = (t, a) => a.length ? `<details><summary>${t} (${a.length})</summary>${ul(a)}</details>` : "";
+    return `<section class="tasks"><div class="seg" role="group" aria-label="Kind of task">${btn(`On your own (${yes.length})`, { a: "tab", t: "own" }, tab === "own" ? "on" : "")}${btn(`With someone (${tog.length})`, { a: "tab", t: "with" }, tab === "with" ? "on" : "")}</div>
+    ${tab === "own" ? (yes.length ? ul(yes) : `<p>Nothing you can afford alone right now. Try getting help, or getting paid to help.</p>`) + fold("Can't afford yet", no) : tog.length ? `<p class="note">Go and find the person, agree a price out loud, then tap Ask.</p>${ul(tog)}` : "<p>You've done all four.</p>"}${fold("Done today", done)}</section>`;
   }
   const changes = p => `<details class="log"><summary>What changed my meters</summary><ul>${p.log.slice().reverse().map(l => `<li><span>Round ${l.r || "0"}. ${esc(l.why)}</span><span>${effect(l.d)}</span></li>`).join("") || "<li>Nothing yet</li>"}</ul></details>`;
   const pickMeter = (p, sel) => `<fieldset><legend>Gain 1 on</legend><div class="choose">${K.map(k => btn(`${M[k]} (${p.m[k]})`, { a: "meter", k }, sel === k ? "on" : "")).join("")}</div></fieldset>`;
@@ -125,7 +150,12 @@
   const steps = { lobby: ["Start the day", "next"], between: ["Show the next City card", "next"], news: ["Start the round", "go"], act: ["Ring the bell", "bell"] };
   function controls() {
     if (S.phase === "end") { const i = S.slide || 0; return `<nav class="ctrl">${btn("Back", { h: "reveal", i: i - 1 }, "", !i)}<span>${i + 1} of ${SLIDES.length}</span>${btn("Next", { h: "reveal", i: i + 1 }, "main", i >= SLIDES.length - 1)}</nav>`; }
-    if (S.phase === "vote") return `<nav class="ctrl">${S.vote.win === undefined ? btn("Count the votes", { h: "count" }, "main", !Object.keys(S.vote.by).length) : btn("Carry on with the day", { h: "close" }, "main")}</nav>`;
+    if (S.phase === "vote") return `<nav class="ctrl">${S.vote.win === undefined ? btn("Count the votes", { h: "count" }, "main", mode === "solo" ? !(me in S.vote.by) : !Object.keys(S.vote.by).length) : btn("Carry on with the day", { h: "close" }, "main")}</nav>`;
+    if (mode === "solo") {
+      const p = S.players[me]; if (S.phase === "lobby") return "";
+      if (S.phase === "act") { const fin = p.sit || p.acts >= R.actionsPerRound; return `<nav class="ctrl">${btn(fin ? "Ring the bell: end the round" : "End the round early", { h: "bell" }, fin ? "main" : "", !!(p.life && !p.life.done && !p.sit))}</nav>`; }
+      return `<nav class="ctrl">${btn(S.phase === "news" ? "Start choosing tasks" : "Next: the news", { h: S.phase === "news" ? "go" : "next" }, "main", !!p.dry)}</nav>`;
+    }
     const [l, a] = steps[S.phase]; const n = ENGINE.alive(S).length;
     return `<nav class="ctrl">${S.phase === "between" && S.round === R.rounds - 2 ? btn("Running late: skip to 10 pm", { h: "next", skip: 1 }) : ""}${S.phase === "lobby" && mode === "host" ? `<label>Minutes a round <select id="mins">${[3, 4, 5, 6, 7, 8, 10].map(x => `<option ${x === S.minutes ? "selected" : ""}>${x}</option>`).join("")}</select></label>` : ""}${btn(l, { h: a }, "main", S.phase === "lobby" && n < 2)}</nav>`;
   }
@@ -154,7 +184,8 @@
   const csv = () => [["player", "persona", "score", "typical", "tasks", "with_others", "lowest", "time", "money", "energy", "safety", "first_out", "loan", "rounds_sat_out", "helped", "refused"].join(","), ...ENGINE.alive(S).map((p, i) => { const s = ENGINE.score(p); return [i + 1, P[p.persona].name, s.total, s.typical, s.tasks, s.together, s.low, ...K.map(k => p.m[k]), p.firstDry ? M[p.firstDry.k] : "", p.loan ? 1 : 0, p.sat || 0, p.gave, p.refused].join(","); }), "", "round,asked_by,asked,for,price,answer", ...S.trades.map(t => [t.round, P[S.players[t.from].persona].name, P[S.players[t.to].persona].name, t.kind === "square" ? t.sq : t.kind, t.price, t.status].join(",")), "", "vote_won,votes", ...S.votes.map(v => `"${DATA.policy[v.win].n}",${Math.max(...v.tally)}`)].join("\n");
 
   /* home */
-  const home = () => `<div class="home"><div class="poster">${$("#poster").innerHTML}</div><main><h1>A Day in Bengaluru</h1><p class="lead">One city, one day, four very different lives. Get through yours, and find out whose help you need.</p>${NET.ready() ? `<form id="code"><label for="c">Game code</label><div class="two"><input id="c" maxlength="4" autocapitalize="characters" autocomplete="off" required><button class="main">Join</button></div></form>` : ""}<h2>Try it alone, with seven practice players</h2><div class="picks">${DATA.order.map(k => `<button data-a="solo" data-k="${k}" style="--p:${P[k].colour}"><b>${P[k].name}</b><span>${P[k].role}</span></button>`).join("")}</div>${NET.ready() ? `<h2>Running a session?</h2><p>Open this on the laptop or projector. Players join from their own phones.</p>${btn("Host a game", { a: "host" })}` : `<p class="note">Live games on separate phones switch on once the hub's database is connected.</p>`}</main></div>`;
+  let tale = null;
+  const home = () => `<div class="home"><div class="poster">${$("#poster").innerHTML}</div><main><h1>A Day in Bengaluru</h1><p class="lead">Four people wake up in the same city. Live one of their days, and see what the same day does to the others.</p><h2>Whose day will it be?</h2><div class="picks">${DATA.order.map(k => `<button data-a="story" data-k="${k}" style="--p:${P[k].colour}">${STORYUI.face(k, 68)}<span><b>${P[k].name}</b>${P[k].role}</span></button>`).join("")}</div><p class="note">On your own, about 10 minutes. Nothing to learn first.</p>${NET.ready() ? `<section class="room"><h2>Playing together in a room?</h2><p>Everyone uses their own phone, and one person hosts on a laptop or projector.</p><form id="code"><label for="c">Game code</label><div class="two"><input id="c" maxlength="4" autocapitalize="characters" autocomplete="off" required><button class="main">Join</button></div></form><div class="choose">${btn("Host a game", { a: "host" })}${btn("Practise hosting alone", { a: "solo", k: "tanya" })}</div></section>` : ""}</main></div>`;
 
   // update only what changed, so a tap is never lost when someone else moves
   function morph(a, b) {
@@ -167,21 +198,25 @@
     const A = [...a.childNodes], B = [...b.childNodes]; B.forEach((n, i) => A[i] ? morph(A[i], n) : a.append(n)); A.slice(B.length).forEach(n => n.remove());
   }
   function draw() {
-    let h = mode === "home" ? home() : mode === "host" ? big() + (S && S.made ? controls() : "") : phone();
-    if (mode === "solo" && S) h = `<div class="tabs">${btn("Your phone", { a: "view", v: "phone" }, view === "phone" ? "on" : "")}${btn("Facilitator's screen", { a: "view", v: "big" }, view === "big" ? "on" : "")}${btn("Leave", { a: "leave" })}</div>` + (view === "phone" ? phone() : big()) + controls();
+    let h = mode === "home" ? home() : mode === "story" ? STORYUI.screen(tale)  : mode === "host" ? big() + (S && S.made ? controls() : "") : phone();
+    if (mode === "solo" && S) h = `<div class="tabs">${btn("Your phone", { a: "view", v: "phone" }, view === "phone" ? "on" : "")}${btn("The room's big screen", { a: "view", v: "big" }, view === "big" ? "on" : "")}${btn("Leave", { a: "leave" })}</div>` + (view === "phone" ? phone() : big()) + controls();
     h = `<div>${msg || !online ? `<p class="banner" role="status">${msg || "Reconnecting. Your moves are safe."}</p>` : ""}</div>` + h;
     const t = document.createElement("template"); t.innerHTML = h;
     const A = [...app.childNodes], B = [...t.content.childNodes]; B.forEach((n, i) => A[i] ? morph(A[i], n) : app.append(n)); A.slice(B.length).forEach(n => n.remove());
   }
+  const keep = () => { try { tale && tale.beat.k !== "end" ? sessionStorage.setItem("dib-tale", JSON.stringify(tale)) : sessionStorage.removeItem("dib-tale"); } catch {} };
   let down = null; const sig = b => b ? JSON.stringify(b.dataset) : "";
   document.addEventListener("pointerdown", e => { down = sig(e.target.closest("button")); }, true);
   document.addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b || b.disabled) return; if (e.detail && down !== null && down !== sig(b)) return; const d = b.dataset; msg = "";
-    if (d.h) { if (d.h === "bell" && !b.classList.contains("sure") && ENGINE.alive(S).some(p => !p.bot && !p.sit && p.acts < R.actionsPerRound) && mode === "host" && clock() !== "Time's up") { b.textContent = "Some people aren't done. Ring anyway?"; b.classList.add("sure"); return; } host({ a: d.h, ...(d.i !== undefined && { i: +d.i }), ...(d.skip && { skip: 1 }), ...(d.who && { who: d.who }) }); if (["go", "next", "bell", "reveal"].includes(d.h)) scrollTo(0, 0); return; }
+    if (d.h) { if (d.h === "bell" && !b.classList.contains("sure") && ENGINE.alive(S).some(p => !p.bot && !p.sit && p.acts < R.actionsPerRound) && mode === "host" && clock() !== "Time's up") { b.textContent = "Some people aren't done. Ring anyway?"; b.classList.add("sure"); return; } host({ a: d.h, ...(d.i !== undefined && { i: +d.i }), ...(d.skip && { skip: 1 }), ...(d.who && { who: d.who }) }); if (d.h === "go") ui.tab = "own"; if (["go", "next", "bell", "reveal", "count", "close"].includes(d.h)) scrollTo(0, 0); return; }
+    if (d.s) { if (d.s === "home") { mode = "home"; tale = null; } else if (d.s === "next") { tale.flash = null; STORY.next(tale); } else if (d.s === "back") tale.out = null; else { if (d.s !== "convert") tale.flash = null; STORY.choose(tale, d.s); } keep(); draw(); if (d.s !== "convert") scrollTo(0, 0); return; }
     const p = S && S.players[me];
     switch (d.a) {
+      case "story": tale = STORY.start(d.k); mode = "story"; keep(); draw(); return scrollTo(0, 0);
       case "solo": return startSolo(d.k); case "host": return startHost(); case "view": view = d.v; scrollTo(0, 0); return draw();
       case "leave": clearInterval(botTimer); mode = "home"; S = null; ui = {}; scrollTo(0, 0); return draw();
+      case "intro": ui.intro = +d.i; return draw(); case "tab": ui.tab = d.t; return draw();
       case "persona": return send({ a: "persona", persona: d.k }); case "shield": return send({ a: "shield", to: d.to });
       case "dry": return send({ a: "dry", k: d.k, loan: !!d.loan }); case "vote": return send({ a: "vote", card: +d.card });
       case "life": return send({ a: "life", o: +d.o }); case "network": return send({ a: "network", to: d.to });
@@ -198,5 +233,7 @@
   document.addEventListener("change", e => { if (e.target.id === "mins") host({ a: "minutes", n: +e.target.value }); });
   setInterval(() => document.querySelectorAll(".clock").forEach(c => { const t = clock(); if (c.textContent !== t) c.textContent = t; }), 500);
   const route = () => { const m = location.hash.match(/^#([A-Za-z]{4})(-host)?$/); if (m && NET.ready() && !(m[1].toUpperCase() === code && mode !== "home")) openRoom(m[1], !!m[2]); else if (mode === "home") draw(); };
-  addEventListener("hashchange", route); route();
+  addEventListener("hashchange", route);
+  if (!location.hash) try { const t = JSON.parse(sessionStorage.getItem("dib-tale")); if (t && t.beat) { tale = t; mode = "story"; } } catch {}
+  if (mode === "story") draw(); else route();
 })();
