@@ -3,8 +3,8 @@
 // Meters are written t (Time), m (Money), e (Energy), s (Safety).
 const DATA = {
   rules: {
-    version: "v6 test",
-    build: 12,                // raise this and every ?v= in index.html together
+    version: "v7 test",
+    build: 13,                // raise this and every ?v= in index.html together
     rounds: 6,
     actionsPerRound: 3,
     minutesPerRound: 6,

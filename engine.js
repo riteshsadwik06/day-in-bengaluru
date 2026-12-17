@@ -167,7 +167,7 @@ const ENGINE = (DATA => {
     },
     bell(S, a) {
       if (S.phase !== "act") return; S.undo = {};
-      Object.values(S.asks).forEach(a => { if (a.status === "open") a.status = "gone"; });
+      Object.values(S.asks).forEach(a => { if (a.status === "open") { a.status = "gone"; a.rung = true; } });
       for (const p of alive(S)) {
         if (p.life && !p.life.done) finishLife(S, p, lifeCard(p).o[0].d, "time ran out");
         const f = P[p.persona].after; if (f && f.rounds.includes(S.round) && !(f.unless && p.done[f.unless])) change(S, p, f.change, f.why);
@@ -178,7 +178,8 @@ const ENGINE = (DATA => {
       if (S.round === R.policyAfter && !(S.votes.length && S.votes[S.votes.length - 1].round === S.round)) openVote(S, "between", a.at); else S.phase = S.round >= R.rounds ? "end" : "between";
     },
     vote(S, a) { if (S.phase === "vote" && !S.vote.win && S.players[a.by] && S.vote.cards.includes(a.card)) S.vote.by[a.by] = a.card; },
-    count(S) { if (S.phase !== "vote" || S.vote.win !== undefined) return; const v = S.vote; v.tally = tally(S, v); v.weighted = tally(S, v, true); v.win = top(v.cards, v.tally); v.weightedWin = top(v.cards, v.weighted); const c = DATA.policy[v.win]; for (const p of alive(S)) { change(S, p, c[p.persona] || {}, c.n); if (p.dry) { p.dry = p.dry.filter(k => p.m[k] === 0); if (!p.dry.length) p.dry = null; } } v.round = S.round; S.votes.push(v); if (c.lasts) S.laws.push(c); },
+    count(S) { if (S.phase !== "vote" || S.vote.win !== undefined) return; const v = S.vote; v.tally = tally(S, v); v.weighted = tally(S, v, true); const most = Math.max(...v.tally), tied = v.cards.filter((c, i) => v.tally[i] === most); v.tied = tied.length; v.win = tied[Math.floor(S.rand() * tied.length)]; // a tie is settled by drawing lots
+      v.weightedWin = top(v.cards, v.weighted); const c = DATA.policy[v.win]; for (const p of alive(S)) { change(S, p, c[p.persona] || {}, c.n); if (p.dry) { p.dry = p.dry.filter(k => p.m[k] === 0); if (!p.dry.length) p.dry = null; } } v.round = S.round; S.votes.push(v); if (c.lasts) S.laws.push(c); },
     close(S, a) { if (S.phase !== "vote" || S.vote.win === undefined) return; S.phase = S.vote.back; if (S.phase === "act") S.started = a.at; },
     reveal(S, a) { if (S.phase === "end") S.slide = Math.max(0, a.i | 0); },
     minutes(S, a) { if (a.n > 0) S.minutes = a.n; }
