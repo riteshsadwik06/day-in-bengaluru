@@ -3,8 +3,8 @@
 // Meters are written t (Time), m (Money), e (Energy), s (Safety).
 const DATA = {
   rules: {
-    version: "v4 test",
-    build: 10,                // raise this and every ?v= in index.html together
+    version: "v5 test",
+    build: 11,                // raise this and every ?v= in index.html together
     rounds: 6,
     actionsPerRound: 3,
     minutesPerRound: 6,
@@ -20,9 +20,10 @@ const DATA = {
     lifeRounds: [2, 4],
     rushRounds: [2, 5],       // "Reach ... on time" costs 1 more Time
     policyAfter: 3,
+    secondVoteRound: 5,       // the "Election announced" card always comes here
     lateTime: 2,              // Time lost by anyone who joins after the start
     score: { task: 1, togetherExtra: 1, lowest: 2 },
-    typical: { tanya: 22, shantha: 20, kavya: 23, manju: 20 }   // a typical day, from simulation
+    typical: { tanya: 19, shantha: 17, kavya: 20, manju: 17 }   // a rough typical day. The gaps between the four come from simulation, the level from nine AI test games. Replace with real averages
   },
   order: ["tanya", "shantha", "kavya", "manju"],
   meters: { t: "Time", m: "Money", e: "Energy", s: "Safety" },

@@ -44,4 +44,20 @@ for(let n=4;n<=8;n++){const a={},yes=[0,0];for(let g=0;g<25;g++){const[S,ev]=gam
   while(S.phase!=="end"){go({a:S.phase==="vote"?"count":"x"},"h");if(S.phase==="vote")S=go({a:"close"},"h");else S=go({a:{between:"next",news:"go",act:"bell"}[S.phase]},"h");if(S.phase==="act"&&S.round===2)assert.equal(S.players.T.enough,false,"reset each round");}
   S=go({a:"again",seed:9},"T");assert.equal(S.phase,"end","only the host");S=go({a:"again",seed:9},"h");assert.equal(S.phase,"lobby");assert.deepEqual(S.order.map(i=>S.players[i].persona),["shantha","kavya","manju","tanya"]);assert(S.order.every(i=>!Object.keys(S.players[i].done).length));S=go({a:"next"},"h");S=go({a:"go"},"h");assert.equal(S.round,1);
 }
+{ // fixes from the second playtest pack
+  const ev=[];let i=0,S;const go=(a,by)=>{ev.push({...a,by,u:"x"+i++,at:1});return S=E.replay(ev)};
+  const setup=seed=>{ev.length=0;go({a:"create",seed},"h");for(const[k,id]of[["tanya","T"],["shantha","S"],["kavya","K"],["manju","M"]])go({a:"join",name:id,persona:k},id);go({a:"next"},"h");go({a:"go"},"h");};
+  for(let seed=1;seed<40;seed++){setup(seed);assert(D.city[S.cityDeck[4]].election,"second vote is always in round 5");assert.equal(S.cityDeck.filter(c=>D.city[c].election).length,1);assert.equal(new Set(S.cityDeck).size,D.city.length);}
+  go({a:"ask",kind:"square",sq:"household",to:"S",price:1},"T");let x=Object.values(S.asks).pop(),m=S.players.T.m.m;go({a:"answer",id:x.id,want:1},"S");assert.equal(S.asks[x.id].status,"no","asking for no more than was offered is just a no");
+  go({a:"ask",kind:"square",sq:"household",to:"S",price:1},"T");x=Object.values(S.asks).pop();const ref=S.players.S.refused;go({a:"answer",id:x.id,want:3},"S");assert.equal(S.asks[x.id].status,"more");assert.equal(S.players.S.refused,ref,"a counter-offer is not a refusal");assert.equal(S.players.T.m.m,m,"no money moves yet");assert(!S.players.T.done.household);
+  go({a:"answer",id:x.id,yes:true},"S");assert(!S.players.T.done.household,"can't agree to a withdrawn price");go({a:"ask",kind:"square",sq:"household",to:"S",price:3},"T");x=Object.values(S.asks).pop();go({a:"answer",id:x.id,yes:true},"S");assert.equal(S.players.T.m.m,m-3);
+  // sitting out, loans after round 4, and people with nothing to give
+  let sat=0,late=0,cant=0;
+  for(let g=0;g<150;g++){setup(g+300);let n=0;while(S.phase!=="end"&&n++<60){if(S.phase==="vote"){go({a:S.vote.win===undefined?"count":"close"},"h");continue;}
+    if(S.phase==="act"){for(const id of["T","S","K","M"]){const p=()=>S.players[id];if(p().sit){if([2,4].includes(S.round)){sat++;assert.equal(p().life,null,"no hidden life card while sitting out");}continue;}if(p().life)go({a:"life",o:0},id);for(const q of["shift","papers","skill","reach","doctor","rent"])go({a:"tick",sq:q},id);}
+      const h=S.players.M;if(h.m.e<1&&!E.blocked(S,S.players.K)&&!S.players.K.done.delivery){go({a:"ask",kind:"square",sq:"delivery",to:"M",price:0},"K");const y=Object.values(S.asks).pop();if(y.status==="open"){go({a:"answer",id:y.id},"M");assert.equal(S.asks[y.id].status,"cant");cant++;}}}
+    if(S.phase==="news"&&S.round===5)for(const p of Object.values(S.players))if(p.dry){const k=p.dry[0];go({a:"dry",loan:true,k},p.id);assert.equal(S.players[p.id].m[k],3,"a loan offered after round 4 still works on the round 5 news screen");late++;}
+    go({a:{between:"next",news:"go",act:"bell"}[S.phase]},"h");}}
+  console.log("sat through a life round",sat,"late loans",late,"couldn't help",cant);assert(sat&&late&&cant);
+}
 console.log("ok");

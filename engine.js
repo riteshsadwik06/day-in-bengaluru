@@ -69,7 +69,7 @@ const ENGINE = (DATA => {
   const top = (cards, t) => cards[t.indexOf(Math.max(...t))];
 
   const DO = {
-    create(S, a) { if (S.made) return; S.made = true; S.rand = rng(a.seed); S.cityDeck = shuffle(DATA.city.length, S.rand); const el = S.cityDeck.findIndex(c => DATA.city[c].election); if (el < R.rounds && el !== 4) [S.cityDeck[el], S.cityDeck[4]] = [S.cityDeck[4], S.cityDeck[el]]; /* never next to the midday vote */ S.minutes = a.minutes || R.minutesPerRound; S.host = a.by; S.build = a.v; S.games = 0; },
+    create(S, a) { if (S.made) return; S.made = true; S.rand = rng(a.seed); S.cityDeck = shuffle(DATA.city.length, S.rand); const el = S.cityDeck.findIndex(c => DATA.city[c].election); const at = R.secondVoteRound - 1; [S.cityDeck[el], S.cityDeck[at]] = [S.cityDeck[at], S.cityDeck[el]]; S.minutes = a.minutes || R.minutesPerRound; S.host = a.by; S.build = a.v; S.games = 0; },
     again(S, a) { // same room, new day: everyone stays in and becomes the next persona along
       if (S.phase !== "end") return; const L = alive(S), keep = { minutes: S.minutes, n: S.n, games: S.games + 1 }, v = S.build;
       Object.keys(S).forEach(k => delete S[k]); Object.assign(S, fresh()); DO.create(S, { ...a, v }); Object.assign(S, keep);
@@ -98,7 +98,7 @@ const ENGINE = (DATA => {
     },
     dry(S, a) { // loan or sit out
       const p = S.players[a.by]; if (!p || !p.dry || !["between", "news"].includes(S.phase)) return;
-      if (a.loan && S.round <= R.lastLoanRound && p.loan === null && p.m[a.k] === 0 && p.dry.includes(a.k)) { p.loan = { round: S.round, k: a.k }; S.feed.push({ k: "loan", p: p.id, m: a.k, r: S.round }); change(S, p, { [a.k]: R.loanGives }, "Loan-app advance"); p.dry = p.dry.filter(k => k !== a.k); if (!p.dry.length) p.dry = null; else p.mustSit = true; }
+      if (a.loan && p.dryAt <= R.lastLoanRound && p.loan === null && p.m[a.k] === 0 && p.dry.includes(a.k)) { p.loan = { round: p.dryAt, k: a.k }; S.feed.push({ k: "loan", p: p.id, m: a.k, r: S.round }); change(S, p, { [a.k]: R.loanGives }, "Loan-app advance"); p.dry = p.dry.filter(k => k !== a.k); if (!p.dry.length) p.dry = null; else p.mustSit = true; }
       else if (!a.loan) p.mustSit = true;
       if (p.mustSit) p.dry = null;
     },
@@ -113,7 +113,7 @@ const ENGINE = (DATA => {
       const c = DATA.city[S.city];
       for (const p of alive(S)) { p.hit = {}; if (S.round > 1 && R.hoursBack) change(S, p, { t: R.hoursBack }, "A new part of the day"); }
       if (!c.election) { const safe = new Set(Object.values(S.shield)); for (const p of alive(S)) { const d = { ...c[p.persona][0] }; if (d.t < 0 && (P[p.persona].shield || safe.has(p.id))) { p.shielded = S.round; delete d.t; } const was = p.m.t; change(S, p, d, c.n); p.cityT = Math.max(0, was - p.m.t); } }
-      for (const p of alive(S)) { if (p.dry || p.mustSit) { p.sit = true; p.sat = (p.sat || 0) + 1; const back = {}; K.forEach(k => { if (p.m[k] < R.recover) back[k] = R.recover - p.m[k]; }); change(S, p, back, "Stopped to recover"); p.hit = {}; } p.dry = null; p.mustSit = false; if (R.lifeRounds.includes(S.round)) drawLife(S, p); }
+      for (const p of alive(S)) { if (p.dry || p.mustSit) { p.sit = true; p.sat = (p.sat || 0) + 1; const back = {}; K.forEach(k => { if (p.m[k] < R.recover) back[k] = R.recover - p.m[k]; }); change(S, p, back, "Stopped to recover"); p.hit = {}; } p.dry = null; p.mustSit = false; if (R.lifeRounds.includes(S.round) && !p.sit) drawLife(S, p); }   // nobody is charged for a card they never saw
       if (c.election && !S.electionDone) { S.electionDone = true; openVote(S, "act", a.at); } else { S.phase = "act"; S.started = a.at; }
     },
     tick(S, a) {
@@ -139,6 +139,8 @@ const ENGINE = (DATA => {
     answer(S, a) {
       const x = S.asks[a.id]; if (!x || x.to !== a.by || x.status !== "open" || S.phase !== "act") return;
       const p = S.players[x.from], q = S.players[x.to];
+      if (!a.yes && a.want && x.kind === "square" && !x.swap && a.want > x.price) { x.status = "more"; x.want = Math.min(10, a.want | 0); S.feed.push({ k: "more", p: p.id, q: q.id, sq: x.sq, price: x.want, r: S.round }); S.trades.push({ ...x }); return; }   // a counter-offer
+      if (!a.yes && !can(q, terms(S, x).pay)) { x.status = "cant"; S.feed.push({ k: "cant", r: S.round }); S.trades.push({ ...x }); return; }   // not a choice, so not a refusal
       if (!a.yes) { x.status = "no"; S.feed.push({ k: "no", r: S.round }); q.refused++; S.trades.push({ ...x }); return; }
       const t = terms(S, x); if (!can(q, t.pay) || p.m.m < x.price) return;
       if (x.kind === "square") {
@@ -165,7 +167,7 @@ const ENGINE = (DATA => {
         if (p.life && !p.life.done) finishLife(S, p, lifeCard(p).o[0].d, "time ran out");
         const f = P[p.persona].after; if (f && f.rounds.includes(S.round) && !(f.unless && p.done[f.unless])) change(S, p, f.change, f.why);
         if (p.loan && p.loan.round < S.round) change(S, p, { m: -R.loanCosts }, "Loan repayment");
-        const dry = K.filter(k => p.m[k] === 0 && p.hit[k]); if (dry.length && !p.firstDry) p.firstDry = { k: dry[0], round: S.round }; p.dry = dry.length && S.round < R.rounds ? dry : null; p.mustSit = false;
+        const dry = K.filter(k => p.m[k] === 0 && p.hit[k]); if (dry.length && !p.firstDry) p.firstDry = { k: dry[0], round: S.round }; p.dry = dry.length && S.round < R.rounds ? dry : null; p.mustSit = false; p.dryAt = S.round;
         if (p.dry && (p.loan || S.round > R.lastLoanRound || p.dry.length > 1)) { p.mustSit = true; p.dry = null; }
       }
       if (S.round === R.policyAfter && !(S.votes.length && S.votes[S.votes.length - 1].round === S.round)) openVote(S, "between", a.at); else S.phase = S.round >= R.rounds ? "end" : "between";

@@ -13,6 +13,8 @@ During a round the big screen is a live board: the clock, who is doing what, who
 ## If something goes wrong
 
 - **Someone changes phone or loses their place:** open the link, type the code and tap their name under "Already playing?".
+- **Someone runs out of something:** the big screen names them and their phone offers a rest or a loan. The game warns you if you start the round before they choose.
+- **A price feels too low:** the helper taps a higher number instead of "Say no". The counter-offer shows on the big screen.
 - **Someone stops early:** they tap "I'm done for this round", and the bell rings by itself once everyone is finished.
 - **Two players on one browser:** open a second tab and type a new name. Each tab is its own player.
 - **You want another round of the whole game:** on the last results screen choose "Play again, same people". Nobody rejoins, and everyone becomes a different persona.
