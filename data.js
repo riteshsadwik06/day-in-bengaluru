@@ -3,10 +3,13 @@
 // Meters are written t (Time), m (Money), e (Energy), s (Safety).
 const DATA = {
   rules: {
-    version: "v3 test",
+    version: "v4 test",
+    build: 10,                // raise this and every ?v= in index.html together
     rounds: 6,
     actionsPerRound: 3,
     minutesPerRound: 6,
+    voteSeconds: 90,          // countdown shown while the room argues about a vote
+    askSeconds: 45,           // an unanswered request closes by itself
     loans: 1,                 // loan-app advances allowed per player
     loanGives: 3,             // added to the empty meter
     loanCosts: 1,             // Money lost after every later round

@@ -107,3 +107,6 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
 @media(min-width:1500px){.board{grid-template-columns:minmax(0,4fr) minmax(0,9fr)}.two-up{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;align-items:start}}
 /* phone on its side */
 @media(max-height:480px){.top{position:static}.scene svg{height:120px}.lookup svg{width:48px}.sheet{max-height:94vh}.ctrl{padding-block:6px}.sayit{display:none}}
+
+mark{background:var(--yellow);color:#16171b;border-radius:4px;padding:1px 6px;font-size:13px;font-weight:700;margin-left:4px}.voteclock{font:400 clamp(44px,6vw,96px)/1 var(--head);font-variant-numeric:tabular-nums;margin-bottom:14px}.tip{border:1.5px solid var(--line);border-radius:10px;padding:2px 14px;margin-bottom:18px}.tip .choose{margin:8px 0 14px}.banner button{min-height:36px;padding:4px 12px;margin:0 8px;color:var(--ink)}.plain .alert{margin-bottom:22px}.opts .main{text-align:center}
+.tasks .note b{display:inline}.plain .alert{margin-top:22px}body:has(.sheet) #toast{bottom:auto;top:12px}

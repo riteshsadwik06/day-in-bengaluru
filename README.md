@@ -13,6 +13,9 @@ During a round the big screen is a live board: the clock, who is doing what, who
 ## If something goes wrong
 
 - **Someone changes phone or loses their place:** open the link, type the code and tap their name under "Already playing?".
+- **Someone stops early:** they tap "I'm done for this round", and the bell rings by itself once everyone is finished.
+- **Two players on one browser:** open a second tab and type a new name. Each tab is its own player.
+- **You want another round of the whole game:** on the last results screen choose "Play again, same people". Nobody rejoins, and everyone becomes a different persona.
 - **Someone leaves for good:** open "People" on the host's screen and remove them.
 - **The host's laptop stops:** on another laptop open the game, type the same code and tap "Host from here". There is only ever one code.
 
@@ -35,7 +38,7 @@ The database address is not a secret. The rules let anyone with a game's four-le
 
 ## Change the numbers
 
-Everything is in `data.js`: starting meters, task costs, cards, actions per round, loans, scoring and the typical score for each persona. Refresh the page after a change. Don't change it during a game.
+Everything is in `data.js`: starting meters, task costs, cards, actions per round, loans, scoring and the typical score for each persona. Raise `build` in `data.js` and the `?v=` numbers in `index.html` together, so nobody keeps an old copy. Refresh the page after a change. Don't change it during a game.
 
 After a few playtests, replace the `typical` scores with the real average for each persona. The current ones come from a simulation.
 

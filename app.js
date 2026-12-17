@@ -1,8 +1,9 @@
 (() => {
   const $ = s => document.querySelector(s), app = $("#app"), P = DATA.personas, M = DATA.meters, K = ENGINE.K, SQ = ENGINE.SQ, R = DATA.rules;
   const esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+  const sess = { get(k) { try { return sessionStorage.getItem(k); } catch { return null; } }, set(k, v) { try { sessionStorage.setItem(k, v); } catch {} } };
   const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
-  let S = null, net = null, me = null, hostId = null, code = null, mode = "home", view = "phone", ui = {}, online = true, botTimer = null, lastLog = 0, msg = "", startedHere = null, claims = null;
+  let S = null, net = null, me = null, hostId = null, code = null, mode = "home", view = "phone", ui = {}, online = true, botTimer = null, lastLog = 0, msg = "", startedHere = null, claims = null, changedAt = 0, tickAt = 0;
 
   /* words for numbers */
   const list = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
@@ -17,9 +18,13 @@
   const send = (a, by) => net.send({ ...a, by: by || me }).catch(() => { msg = "That didn't go through. Check your signal and try again."; draw(); });
   const host = a => send(a, hostId);
   function onLog(log) {
-    const old = S; S = ENGINE.replay(log); const p = S.players[me];
+    let old = S; S = ENGINE.replay(log); const p = S.players[me];
+    if (!old || old.phase !== S.phase || old.round !== S.round) changedAt = Date.now();
+    if (old && old.made && old.games !== S.games) { old = null; ui = {}; lastLog = 0; scrollTo(0, 0); }   // a new day in the same room
+    if (old && old.phase !== "end" && S.phase === "end" && net && net.refresh) setTimeout(net.refresh, 0);   // read the whole list again, so every screen scores the same moves
+    if (old && mode === "player" && old.phase !== S.phase && ["news", "vote"].includes(S.phase)) buzz();
     if (S.started && (!old || old.started !== S.started)) startedHere = old && old.made ? Date.now() : Math.min(Date.now(), S.started);   // count down from when this screen heard, not from another phone's clock
-    if (p && claims !== null && (p.claims || 0) > claims) setTimeout(() => toast(["Your seat was just opened on another phone."]), 0);
+    if (p && claims !== null && (p.claims || 0) > claims) setTimeout(() => toast(["Your seat was just opened somewhere else."]), 0);
     claims = p ? p.claims || 0 : null;
     if (p && old && mode === "player" || p && old && mode === "solo") {
       const say = [], quiet = new Set([ui.quiet]);
@@ -33,8 +38,9 @@
     }
     if (p) lastLog = p.log.length;
     if (old && old.round !== S.round) { ui.after = null; ui.tab = null; }
-    if (ui.ask && p && (S.phase !== "act" || ENGINE.busy(S, p))) ui.ask = null; draw();
+    if (ui.ask && S.phase !== "act") ui.ask = null; draw();
   }
+  const buzz = () => { try { navigator.vibrate && navigator.vibrate(150); } catch {} };
   const onStatus = ok => { if (ok !== online) { online = ok; draw(); } };
   function toast(t) { const el = $("#toast"); el.innerHTML = t.join("<br>"); el.className = "on"; clearTimeout(toast.t); toast.t = setTimeout(() => el.className = "", 4500); }
   const newCode = () => Array.from({ length: 4 }, () => "BCDFGHJKLMNPQRSTVWXZ"[Math.floor(Math.random() * 20)]).join("");
@@ -47,18 +53,26 @@
     scrollTo(0, 0);
   }
   async function startHost() {
-    try { let c; do c = newCode(); while (await NET.exists(c)); code = c; hostId = NET.uid(); store.set("dib-host-" + c, hostId); S = null; mode = "host"; net = NET.live(c, onLog, onStatus); await net.send({ a: "create", seed: Math.floor(Math.random() * 1e9), by: hostId }); location.hash = c + "-host"; }
+    try { let c; do c = newCode(); while (await NET.exists(c)); code = c; hostId = NET.uid(); store.set("dib-host-" + c, hostId); S = null; mode = "host"; net = NET.live(c, onLog, onStatus); await net.send({ a: "create", v: R.build, seed: Math.floor(Math.random() * 1e9), by: hostId }); location.hash = c + "-host"; }
     catch { mode = "home"; msg = "Couldn't reach the game database. Check the connection and try again."; draw(); }
+  }
+  // one seat per tab: a second tab in the same browser is asked who it is, instead of quietly sharing the first one's seat
+  let letGo = null;
+  const hold = id => new Promise(res => { if (!navigator.locks) return res(true); navigator.locks.request("dib-" + id, { ifAvailable: true }, l => { if (!l) return res(false); if (letGo) letGo(); res(true); return new Promise(done => letGo = done); }).catch(() => res(true)); });
+  async function mySeat() {
+    const k = "dib-me-" + code; let id = sess.get(k) || store.get(k), twin = null;
+    if (id && !sess.get("dib-claimed-" + code)) { let ok = false; for (let i = 0; i < 5 && !ok; i++) { ok = await hold(id); if (!ok) await new Promise(r => setTimeout(r, 120)); } if (!ok) { twin = id; id = null; } }
+    if (!id) { id = NET.uid(); if (!twin) store.set(k, id); hold(id); }
+    sess.set(k, id); return [id, twin];
   }
   async function openRoom(c, asHost, watch) {
     code = c.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4); msg = "";
     try { if (!await NET.exists(code)) { msg = `There's no game with the code ${code}.`; mode = "home"; return draw(); } } catch { msg = "Couldn't reach the game. Check your signal and try again."; mode = "home"; return draw(); }
-    hostId = store.get("dib-host-" + code); me = store.get("dib-me-" + code); if (!me) { me = NET.uid(); store.set("dib-me-" + code, me); }
-    mode = watch ? "watch" : asHost && hostId ? "host" : "player"; if (net) net.stop(); lastLog = 0; S = null; claims = null; ui = {}; net = NET.live(code, onLog, onStatus); if (mode === "player" && location.hash !== "#" + code) location.hash = code; draw();
+    hostId = store.get("dib-host-" + code); const to = watch ? "watch" : asHost && hostId ? "host" : "player", [id, twin] = to === "player" ? await mySeat() : [store.get("dib-me-" + code) || NET.uid(), null]; me = id; mode = to; if (net) net.stop(); lastLog = 0; S = null; claims = null; ui = { twin }; net = NET.live(code, onLog, onStatus); if (mode === "player" && location.hash !== "#" + code) location.hash = code; draw();
   }
 
   /* pieces */
-  const clock = () => { if (!S || mode === "solo" || S.phase !== "act" || !S.started) return ""; const s = Math.max(0, Math.round(S.minutes * 60 - (Date.now() - (startedHere || S.started)) / 1000)); return s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "Time's up"; };
+  const clock = () => { const voting = S && S.phase === "vote" && S.vote.win === undefined; if (!S || mode === "solo" || !(voting || S.phase === "act") || !S.started) return ""; const s = Math.max(0, Math.round((voting ? R.voteSeconds : S.minutes * 60) - (Date.now() - (startedHere || S.started)) / 1000)); return s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : voting ? "Vote now" : "Time's up"; };
   const btn = (label, data, cls = "", off = false) => `<button class="${cls}" ${Object.entries(data).map(([k, v]) => `data-${k}="${esc(v)}"`).join(" ")} ${off ? "disabled" : ""}>${label}</button>`;
   const when = () => S.round ? `${DATA.rounds[S.round - 1][0]}, ${DATA.rounds[S.round - 1][1].toLowerCase()}` : "Before dawn";
   const meters = p => `<div class="meters">${K.map(k => `<div class="${p.m[k] === 0 ? "dry" : ""}"><span>${M[k]}</span><strong>${p.m[k]}</strong><div class="pips" aria-hidden="true">${"<i class=f></i>".repeat(p.m[k])}${"<i></i>".repeat(10 - p.m[k])}</div></div>`).join("")}</div>`;
@@ -71,7 +85,7 @@
     const v = S.vote, done = v.win !== undefined, mine = v.by[me], n = Object.keys(v.by).length;
     const cards = v.cards.map((c, i) => { const x = DATA.policy[c]; return `<li class="${done && v.win === c ? "won" : ""} ${!forHost && mine === c ? "mine" : ""}"><h3>${x.n}</h3><p>Who pays: ${x.who}</p>${done ? `<p class="votes"><b>${v.tally[i]}</b> vote${v.tally[i] === 1 ? "" : "s"}</p>` : forHost ? "" : btn(mine === c ? "Your vote" : "Vote for this", { a: "vote", card: c }, mine === c ? "on" : "")}</li>`; }).join("");
     const w = DATA.policy[v.win];
-    return `<section class="vote"><h2>${done ? "The room has decided" : "One change for the city"}</h2>${done ? "" : `<p>${forHost ? `${n} of ${ENGINE.alive(S).length} have voted. Give 90 seconds for anyone to argue out loud.` : "Argue for your choice out loud. What it does is only read out after the vote."}</p>`}<ol class="policies">${cards}</ol>
+    return `<section class="vote">${!done && forHost ? `<div class="clock voteclock">${clock()}</div>` : ""}<h2>${done ? "The room has decided" : "One change for the city"}</h2>${done ? "" : `<p>${forHost ? `${n} of ${ENGINE.alive(S).length} have voted. Argue it out loud before you tap. Who pays, and is that fair?` : "Argue for your choice out loud. What it does is only read out after the vote."}</p>`}<ol class="policies">${cards}</ol>
     ${done ? `<h3>What it does</h3><ul class="rows">${DATA.order.map(k => `<li>${dot(k)}<span class="who">${P[k].name}</span><span>${effect(w[k] || {})}</span></li>`).join("")}</ul>${w.says ? `<p class="lead"><b>${w.says}</b></p>` : ""}${forHost ? `<p class="note">${v.weightedWin === v.win ? "" : `If Tanya's vote counted 3 times and Kavya's twice, "${DATA.policy[v.weightedWin].n}" would have won instead. Whose voice usually counts more?`}${!DATA.order.some(k => K.some(m => (w[k] || {})[m] < 0)) ? " Nobody in this room paid for it. Who did?" : ""}</p>` : ""}` : ""}</section>`;
   }
 
@@ -79,26 +93,27 @@
   function phone() {
     const p = S && S.players[me];
     if (!S || !S.made) return `<main class="plain"><h1>Finding the game</h1><p>One moment.</p></main>`;
-    if (!p || p.gone) return `<main class="plain"><h1>Join the game</h1><p>Game code ${esc(code)}. ${S.round ? "The day has already started, so you begin 2 Time behind." : "You'll be given one of four people to be."}</p><form id="join"><label for="name">Your name</label><input id="name" maxlength="18" autocomplete="off" value="${esc(ui.name || store.get("dib-name") || "")}" required><button class="main">${p ? "Come back in" : "Join"}</button></form>${seats()}<p class="leave">${btn(ui.boss ? "Tap again to host from here" : "Running the game? Host from here", { a: "boss" })}${btn("Just show me the big screen", { a: "watch" })}</p></main>`;
+    const twin = !p && ui.twin && S.players[ui.twin];
+    if (!p || p.gone) return `<main class="plain"><h1>Join the game</h1>${twin ? `<section class="alert"><h2>You're already playing as ${esc(twin.name)}</h2><p>That's open in another tab. To play as a second person, type a new name below.</p>${btn(`Carry on as ${esc(twin.name)} here`, { a: "seat", to: twin.id, sure: 1 }, "main")}</section>` : ""}<p>Game code ${esc(code)}. ${S.round ? "The day has already started, so you begin 2 Time behind." : "You'll be given one of four people to be."}</p><form id="join"><label for="name">Your name</label><input id="name" maxlength="18" autocomplete="off" value="${esc(p ? p.name : twin ? "" : store.get("dib-name") || "")}" required><button class="main">${p ? "Come back in" : "Join"}</button></form>${seats()}<p class="leave">${btn(ui.boss ? "Tap again to host from here" : "Running the game? Host from here", { a: "boss" })}${btn("Just show me the big screen", { a: "watch" })}</p></main>`;
     const c = P[p.persona], why = ENGINE.blocked(S, p), solo = mode === "solo";
     let body = "";
     if (S.phase === "lobby") body = intro(p, c, solo);
-    if (S.phase === "news") body = news(p) + shield(p) + dry(p) + "";
+    if (S.phase === "news") body = news(p) + arrived(p) + shield(p) + dry(p) + "";
     if (S.phase === "between") body = recap(p) + dry(p) + "";
-    if (S.phase === "vote") body = (room() && S.vote.win !== undefined ? lookUp("The room has decided", "Look up to see what changes, and for whom.") : voteCards(false)) + dry(p);
-    if (S.phase === "act") body = p.sit ? `<section class="alert"><h2>You're sitting this round out</h2><p>A meter hit 0, so no tasks for you. You can still say yes when others ask for help, and get paid.</p></section>` : p.life && !p.life.done ? waiting(p) + life(p) + tools(p) : goal(p) + waiting(p) + tasks(p, why) + tools(p) + changes(p);
+    if (S.phase === "vote") body = (room() && S.vote.win !== undefined ? lookUp("The room has decided", "Look up to see what changes, and for whom.") + `<div class="foryou"><span>${DATA.policy[S.vote.win].n}: what it does to you</span><strong>${effect(DATA.policy[S.vote.win][p.persona] || {})}</strong></div>` : voteCards(false)) + dry(p);
+    if (S.phase === "act") body = p.sit ? `<section class="alert"><h2>You're sitting this round out</h2><p>A meter hit 0, so no tasks for you. You can still say yes when others ask for help, and get paid.</p></section>` : p.life && !p.life.done ? waiting(p) + life(p) + tools(p) : goal(p) + waiting(p) + shield(p) + tasks(p, why) + tools(p) + changes(p);
     if (S.phase === "end") body = myEnd(p);
     return `<div class="phone" style="--p:${c.colour}"><header class="top"><div class="id"><div><h1>${c.name}</h1><span>${esc(p.name)}, ${c.type.replace(/^[A-Z](?=[a-z])/, x => x.toLowerCase())}</span></div><div class="time"><b class="clock">${clock()}</b><span>${S.round ? `Round ${S.round}, ${when()}` : "Before 6 am"}</span></div></div>${meters(p)}</header><main>${body}${mode === "player" && S.phase !== "end" ? `<p class="leave">${btn(ui.leave ? "Tap again to leave the game" : "Leave the game", { a: "leaveroom" })}</p>` : ""}</main></div>${incoming(p)}${askSheet(p)}`;
   }
   // back in from a different phone
-  function seats() { const L = S.order.map(i => S.players[i]).filter(q => q.id !== me && !q.removed && !q.bot); return L.length ? `<section class="seats"><h2>Already playing?</h2><p>If you changed phone or lost your place, tap your name.</p><div class="choose">${L.map(q => btn(ui.seat === q.id ? `I'm ${esc(q.name)}. Carry on here` : `${dot(q.persona)}${who(q)}`, { a: "seat", to: q.id }, ui.seat === q.id ? "main" : "")).join("")}</div></section>` : ""; }
+  function seats() { const L = S.order.map(i => S.players[i]).filter(q => q.id !== me && q.id !== ui.twin && !q.removed && !q.bot); return L.length ? `<section class="seats"><h2>Already playing?</h2><p>If you changed phone or lost your place, tap your name.</p><div class="choose">${L.map(q => btn(ui.seat === q.id ? `I'm ${esc(q.name)}. Carry on here` : `${dot(q.persona)}${who(q)}`, { a: "seat", to: q.id }, ui.seat === q.id ? "main" : "")).join("")}</div></section>` : ""; }
   const powers = c => `<dl class="powers"><div><dt>${c.asset[0]}</dt><dd>${c.asset[1]}</dd></div><div><dt>${c.limit[0]}</dt><dd>${c.limit[1]}</dd></div></dl>`;
   const typical = p => R.typical[p.persona];
   function intro(p, c, solo) {
     const i = ui.intro || 0, dots = `<p class="steps" aria-label="Step ${i + 1} of 3">${[0, 1, 2].map(n => `<i class="${n === i ? "on" : ""}"></i>`).join("")}</p>`;
     const pages = [
       `<h2>Today you are ${c.name}</h2><p class="lead">${c.life}</p><p>The four numbers above are what ${c.name} wakes up with. Other people start with different ones.</p><details><summary>Be someone else</summary><div class="choose">${DATA.order.filter(k => k !== p.persona).map(k => btn(P[k].name, { a: "persona", k })).join("")}</div></details>`,
-      `<h2>Your goal</h2><ul class="plainlist lead"><li>Get as many of the day's tasks done as you can.</li><li>Don't let any of your four numbers fall to 0.</li></ul><div class="points"><p><b>${R.score.task} point</b> for each task</p><p><b>${R.score.togetherExtra} extra</b> if you did it with someone</p><p><b>${R.score.lowest} points</b> for each 1 on your lowest number, so don't burn out</p></div><p>At the end your score is set against a typical ${c.name}'s day, not against people who started with more.</p>`,
+      `<h2>Your goal</h2><ul class="plainlist lead"><li>Get as many of the day's tasks done as you can.</li><li>Don't let any of your four numbers fall to 0.</li></ul><div class="points"><p><b>${R.score.task} point</b> for each task</p><p><b>${R.score.togetherExtra} extra</b> if you did it with someone</p><p><b>${R.score.lowest} points</b> for each 1 on your lowest number, so don't burn out</p><p><b>0 points</b> for helping someone else, so agree a price that makes it worth your while</p></div><p>At the end your score is set against a typical ${c.name}'s day, not against people who started with more.</p>`,
       `<h2>Each round has three steps</h2><ol class="three"><li><b>News</b><span>Something happens in the city. See what it does to you.</span></li><li><b>Choose ${R.actionsPerRound} tasks</b><span>Some you do alone. Some need another person: find them and agree a price.</span></li><li><b>Bell</b><span>The round ends. There are ${R.rounds} rounds, from 6 am to 10 pm.</span></li></ol>${powers(c)}`
     ];
     return `<section class="intro">${pages[i]}${dots}<div class="two">${i ? btn("Back", { a: "intro", i: i - 1 }) : ""}${i < 2 ? btn("Next", { a: "intro", i: i + 1 }, "main") : solo ? btn("Start the day", { h: "next" }, "main") : ""}</div>${i === 2 && !solo ? `<p class="wait">You're ready. Waiting for the facilitator to start.</p>` : ""}</section>`;
@@ -119,7 +134,7 @@
   const scoreLine = (p, s) => `<div class="sofar"><p><b>${s.total}</b> points so far</p><ul class="sumlist"><li><span>Tasks done</span><b>${s.tasks}</b></li><li><span>Done with someone</span><b>+${s.together}</b></li><li><span>Lowest number is ${s.low}, counted twice</span><b>+${s.low * 2}</b></li></ul></div>`;
   const openTasks = p => [...Object.keys(DATA.squares), ...p.extra].filter(q => !p.done[q] || (SQ[q].again && p.done[q].last !== S.round));
   const ownOk = (p, q) => { const c = ENGINE.cost(S, p, q); return !c.later && (ENGINE.can(p, c.pay) || (c.or && ENGINE.can(p, c.or))); };
-  const canAct = p => !p.sit && p.acts < R.actionsPerRound && openTasks(p).some(q => SQ[q].with ? ENGINE.helpers(S, p, q).length : ownOk(p, q));
+  const canAct = p => !p.sit && !p.enough && p.acts < R.actionsPerRound && openTasks(p).some(q => SQ[q].with ? ENGINE.helpers(S, p, q).length : ownOk(p, q));
   // the point of the game: what that same thing costs everyone else
   function after(p) {
     const a = ui.after, d = a && p.done[a.sq]; if (!d) return ""; const q = a.sq, others = DATA.order.filter(k => k !== p.persona);
@@ -129,11 +144,13 @@
   }
   function goal(p) {
     const left = R.actionsPerRound - p.acts, low = K.filter(k => p.m[k] <= 1), zero = low.filter(k => p.m[k] === 0);
-    return `<section class="goal"><h2>${left && !canAct(p) ? "Nothing left you can do" : left ? `Choose up to ${left} ${left < R.actionsPerRound ? "more " : ""}task${left === 1 ? "" : "s"}` : "You're done for this round"}</h2>${zero.length ? `<p class="need"><b>${list(zero.map(k => M[k]))} ${zero.length > 1 ? "are" : "is"} at 0.</b> If that's still so at the bell, you'll miss the next round${S.round <= R.lastLoanRound && !p.loan && zero.length === 1 ? " or take a loan" : ""}.</p>` : low.length ? `<p><b>Careful:</b> ${list(low.map(k => M[k]))} ${low.length > 1 ? "are" : "is"} almost gone.</p>` : left ? "" : `<p>You can still say yes when others ask, or give someone a hand below.</p>`}${after(p)}</section>`;
+    return `<section class="goal"><h2>${p.enough ? "You're done for this round" : left && !canAct(p) ? "Nothing left you can do" : left ? `Choose up to ${left} ${left < R.actionsPerRound ? "more " : ""}task${left === 1 ? "" : "s"}` : "You're done for this round"}</h2>${zero.length ? `<p class="need"><b>${list(zero.map(k => M[k]))} ${zero.length > 1 ? "are" : "is"} at 0.</b> If that's still so at the bell, you'll miss the next round${S.round <= R.lastLoanRound && !p.loan && zero.length === 1 ? " or take a loan" : ""}.</p>` : low.length ? `<p><b>Careful:</b> ${list(low.map(k => M[k]))} ${low.length > 1 ? "are" : "is"} almost gone.</p>` : left && !p.enough ? "" : `<p>You can still say yes when others ask, or give someone a hand below.</p>`}${p.enough && left ? btn("Carry on choosing", { a: "enough" }) : ""}${after(p)}</section>`;
   }
+  const arrived = p => p.isNew ? `<p class="wait"><b>New for you this round:</b> ${SQ[p.isNew].name.toLowerCase()}. You'll need a ${P[SQ[p.isNew].with].name}.</p>` : "";
   function shield(p) {
-    const c = DATA.city[S.city]; if (!P[p.persona].shield || c.election) return ""; const hurt = ENGINE.alive(S).filter(q => q.id !== p.id && c[q.persona][0].t < 0 && !P[q.persona].shield), to = S.shield[p.id]; if (!hurt.length) return "";
-    return `<section><h3>You can tip off one person</h3><p>Whoever you choose dodges the Time loss too. You could ask for something in return.</p><div class="choose">${hurt.map(q => btn(`${dot(q.persona)}${who(q)}`, { a: "shield", to: q.id }, to === q.id ? "on" : "")).join("")}</div></section>`;
+    const c = DATA.city[S.city]; if (!P[p.persona].shield || c.election) return "";
+    if (S.phase === "act") { const L = S.shield[p.id] === undefined ? ENGINE.alive(S).filter(q => q.id !== p.id && q.cityT > 0) : []; return L.length ? `<details class="tip"><summary>Tip off one person (still open)</summary><p>The news cost these people Time. You know a way round it, so whoever you choose gets it back. Agree what it's worth first.</p><div class="choose">${L.map(q => btn(`${dot(q.persona)}${who(q)}: ${q.cityT} Time back`, { a: "shield", to: q.id })).join("")}</div></details>` : ""; } const hurt = ENGINE.alive(S).filter(q => q.id !== p.id && c[q.persona][0].t < 0 && !P[q.persona].shield), to = S.shield[p.id]; if (!hurt.length) return "";
+    return `<section><h3>You can tip off one person</h3><p>Whoever you choose dodges the Time loss too. Ask for something in return. No rush: you can also do this once the round has started.</p><div class="choose">${hurt.map(q => btn(`${dot(q.persona)}${who(q)}`, { a: "shield", to: q.id }, to === q.id ? "on" : "")).join("")}</div></section>`;
   }
   function dry(p) {
     if (p.mustSit) return `<section class="alert"><h2>You'll miss the next round</h2><p>You've run out, so you stop and recover. Anything below ${R.recover} goes back up to ${R.recover}. You can still help others.</p></section>`;
@@ -141,30 +158,31 @@
     return `<section class="alert"><h2>You've run out of ${M[k]}</h2><p>What will you do?</p><div class="choose">${btn(`Stop and recover<small>Miss the next round. Anything below ${R.recover} goes back up to ${R.recover}.</small>`, { a: "dry", k })}${btn(`Take a loan on the app<small>Gain ${R.loanGives} ${M[k]} and keep going. Lose ${R.loanCosts} Money after every later round. You only get one.</small>`, { a: "dry", loan: 1, k })}</div></section>`;
   }
   function life(p) {
-    if (!p.life || p.life.done) return ""; const c = ENGINE.lifeCard(p), q = c.ask, one = c.o.length === 1 && !q, b = ENGINE.busy(S, p), poor = q && p.m.m < (q.price || 0);
-    return `<section class="life"><header>This only happens to you</header><h2>${c.n}</h2><p>${c.x}</p><div class="opts">${q ? btn(`${q.l}${q.need ? ` (${p.life.signed.length} of ${q.need})` : ""}<small>${[q.price ? `Pay them ${q.price} Money` : "", q.get ? effect(q.get).replace(/<\/?b[^>]*>/g, "") : "", q.helper ? `They lose ${amt(q.helper)}` : ""].filter(Boolean).join(". ") || "Costs nothing, if they agree"}</small>`, { a: "askopen", kind: "life" }, "", !!b || poor) : ""}${c.o.map((o, i) => btn(`${one ? (K.some(k => o.d[k] < 0) && !K.some(k => o.d[k] > 0) ? "Nothing you can do about it" : "Go on") : o.l}<small>${effect(o.d).replace(/<\/?b[^>]*>/g, "")}</small>`, { a: "life", o: i }, "", !!b)).join("")}${p.network && c.o.every(o => K.reduce((n, k) => n + (o.d[k] || 0), 0) < 0) ? btn("Use your worker network<small>Cancels this card. Once a game.</small>", { a: "network", to: p.id }) : ""}</div></section>`;
+    if (!p.life || p.life.done) return ""; const c = ENGINE.lifeCard(p), q = c.ask, one = c.o.length === 1 && !q, poor = q && p.m.m < (q.price || 0);
+    return `<section class="life"><header>This only happens to you</header><h2>${c.n}</h2><p>${c.x}</p>${one ? `<div class="foryou"><span>What it does to you</span><strong>${effect(c.o[0].d)}</strong></div>` : `<p><b>Choose one.</b> Then you pick your tasks.</p>`}<div class="opts">${q ? btn(`${q.l}${q.need ? ` (${p.life.signed.length} of ${q.need})` : ""}<small>${[q.price ? `Pay them ${q.price} Money` : "", q.get ? effect(q.get).replace(/<\/?b[^>]*>/g, "") : "", q.helper ? `They lose ${amt(q.helper)}` : ""].filter(Boolean).join(". ") || "Costs nothing, if they agree"}</small>`, { a: "askopen", kind: "life" }, "", poor) : ""}${c.o.map((o, i) => one ? btn("OK, now choose my tasks", { a: "life", o: i }, "main") : btn(`${o.l}<small>${effect(o.d).replace(/<\/?b[^>]*>/g, "")}</small>`, { a: "life", o: i })).join("")}${p.network && c.o.every(o => K.reduce((n, k) => n + (o.d[k] || 0), 0) < 0) ? btn("Use your worker network<small>Cancels this card. Once a game.</small>", { a: "network", to: p.id }) : ""}</div></section>`;
   }
   function tools(p) {
     const c = P[p.persona], o = []; if (c.convert) o.push(btn(`${c.convert.label}: ${amt(c.convert.pay)} for ${amt(c.convert.get)}`, { a: "convert" }, "", !ENGINE.can(p, c.convert.pay)));
-    if (c.laptopExtra && !p.laptop && ENGINE.alive(S).some(q => q.persona === "tanya")) o.push(btn("Borrow a laptop from a Tanya", { a: "askopen", kind: "laptop" }, "", !!ENGINE.busy(S, p)));
+    if (c.laptopExtra && !p.laptop && ENGINE.alive(S).some(q => q.persona === "tanya")) o.push(btn("Borrow a laptop from a Tanya", { a: "askopen", kind: "laptop" }));
     if (p.network) { const n = ENGINE.alive(S).filter(q => q.id !== p.id && q.life && !q.life.done); if (n.length) o.push(`<details><summary>Cancel what just happened to someone</summary><div class="choose">${n.map(q => btn(`${dot(q.persona)}${who(q)}: ${ENGINE.lifeCard(q).n}`, { a: "network", to: q.id })).join("")}</div></details>`); }
-    if (S.undo[p.id]) o.push(btn("Undo last task", { a: "undo" })); return o.length ? `<div class="tools">${o.join("")}</div>` : "";
+    if (S.undo[p.id]) o.push(btn("Undo last task", { a: "undo" })); if (!p.sit && !p.enough && p.acts < R.actionsPerRound && !(p.life && !p.life.done)) o.push(btn("I'm done for this round", { a: "enough", on: 1 })); return o.length ? `<div class="tools">${o.join("")}</div>` : "";
   }
-  function waiting(p) { const b = ENGINE.busy(S, p); return b ? `<section class="alert"><p>Waiting for <b>${esc(S.players[b.to].name)} (${P[S.players[b.to].persona].name})</b> to answer${b.price ? ` your offer of ${b.price} Money` : ""}.</p>${btn("Cancel the request", { a: "cancel", id: b.id })}</section>` : ""; }
+  function waiting(p) { const b = ENGINE.busy(S, p); return b ? `<section class="alert"><p>Waiting for <b>${esc(S.players[b.to].name)} (${P[S.players[b.to].persona].name})</b> to answer${b.price ? ` your offer of ${b.price} Money` : ""}. If there's no answer in ${R.askSeconds} seconds it closes. Asking someone else also closes it.</p>${btn("Cancel the request", { a: "cancel", id: b.id })}</section>` : ""; }
   function tasks(p, why) {
-    const row = q => {
+    const row = (q, old) => {
       const done = p.done[q], s = SQ[q], n = taskName(p, q);
-      if (done && (!s.again || done.last === S.round)) return `<li class="done"><span><b>${n}</b><small>Done${done.with && S.players[done.with] ? ` with ${esc(S.players[done.with].name)}` : ""}${done.price ? ` for ${done.price} Money` : ""}</small></span><svg viewBox="0 0 24 24" role="img" aria-label="Done"><path d="M4 13l5 5L20 6"/></svg></li>`;
-      if (s.with) { const swap = s.with === p.persona, h = ENGINE.helpers(S, p, q), tw = swap && ENGINE.twins(S, p).length; return `<li class="with"><span><b>${n}</b><small>${swap ? (tw ? `With another ${P[s.with].name}` : "With anyone, as there's no other " + P[s.with].name) + ". You both gain 1 on any meter" : `Find ${list(h.map(who)).replace(" and ", " or ") || "a " + P[s.with].name}. ${h.length ? `It costs ${him(s.with)} ${amt(ENGINE.helpPay(h[0]))}` : "Nobody is here"}`}</small></span>${btn("Ask", { a: "askopen", kind: "square", sq: q }, "", !!why || !!ENGINE.busy(S, p) || !h.length)}</li>`; }
+      if (done && (old || !s.again || done.last === S.round)) return `<li class="done"><span><b>${old ? DATA.costs[p.persona][q]?.name || (s.with === p.persona ? "Swap tips" : s.name) : n}</b><small>Done${done.with && S.players[done.with] ? ` with ${esc(S.players[done.with].name)}` : ""}${done.price ? ` for ${done.price} Money` : ""}</small></span><svg viewBox="0 0 24 24" role="img" aria-label="Done"><path d="M4 13l5 5L20 6"/></svg></li>`;
+      if (s.with) { const swap = s.with === p.persona, h = ENGINE.helpers(S, p, q), tw = swap && ENGINE.twins(S, p).length; return `<li class="with"><span><b>${n}${p.isNew === q ? ` <mark>New</mark>` : ""}</b><small>${swap ? (tw ? `With another ${P[s.with].name}` : "With anyone, as there's no other " + P[s.with].name) + ". Once a day. You both gain 1 on any meter" : `Find ${list(h.map(who)).replace(" and ", " or ") || "a " + P[s.with].name}. ${h.length ? `It costs ${him(s.with)} ${amt(ENGINE.helpPay(h[0]))}` : "Nobody is here"}`}</small></span>${btn("Ask", { a: "askopen", kind: "square", sq: q }, "", !!why || !h.length)}</li>`; }
       const c = ENGINE.cost(S, p, q), ok = !c.later && ENGINE.can(p, c.pay), alt = !c.later && c.or && ENGINE.can(p, c.or);
       return `<li><span><b>${n}</b><small>${at(q)}${done ? ". No extra point, but it keeps you going" : ""}</small><small class="cost">${payWords(c.pay)}${c.extra ? ` (${c.extra})` : ""}${c.or ? `, or ${amt(c.or)}` : ""}${K.some(k => c.get[k]) ? `, <em>get ${amt(c.get)}</em>` : ""}</small>${c.later ? `<small class="need">From ${c.later}</small>` : !ok && !alt ? `<small class="need">Needs ${ENGINE.short(p, c.pay)}</small>` : ""}</span><span class="do">${c.or ? btn(`Pay ${amt(c.pay)}`, { a: "tick", sq: q }, "", !!why || !ok) + btn(`Pay ${amt(c.or)}`, { a: "tick", sq: q, or: 1 }, "", !!why || !alt) : btn("Do it", { a: "tick", sq: q }, "", !!why || !ok)}</span></li>`;
     };
-    const at = q => DATA.costs[p.persona][q]?.at || SQ[q].at, all = [...Object.keys(DATA.squares), ...p.extra], open = openTasks(p), done = all.filter(q => !open.includes(q));
+    const at = q => DATA.costs[p.persona][q]?.at || SQ[q].at, all = [...Object.keys(DATA.squares), ...p.extra], open = openTasks(p), done = all.filter(q => p.done[q]);
     const tog = open.filter(q => SQ[q].with), own = open.filter(q => !SQ[q].with), ok = q => ownOk(p, q);
     const near = (x, y) => DATA.stations.indexOf(at(x)) - DATA.stations.indexOf(at(y)), yes = own.filter(ok).sort(near), no = own.filter(q => !ok(q)).sort(near), tab = ui.tab || (tog.length ? "with" : "own");
-    const ul = a => `<ul>${a.map(row).join("")}</ul>`, fold = (t, a) => a.length ? `<details><summary>${t} (${a.length})</summary>${ul(a)}</details>` : "";
+    const ul = (a, old) => `<ul>${a.map(q => row(q, old)).join("")}</ul>`, fold = (t, a, old) => a.length ? `<details><summary>${t} (${a.length})</summary>${ul(a, old)}</details>` : "";
+    const none = DATA.order.filter(k => k !== p.persona && ENGINE.alive(S).some(q => q.persona === k) && !tog.some(q => SQ[q].with === k)).map(k => P[k].name), two = R.score.task + R.score.togetherExtra;
     return `<section class="tasks"><div class="seg" role="group" aria-label="Kind of task">${btn(`With someone (${tog.length})`, { a: "tab", t: "with" }, tab === "with" ? "on" : "")}${btn(`On your own (${yes.length})`, { a: "tab", t: "own" }, tab === "own" ? "on" : "")}</div>
-    ${tab === "own" ? (yes.length ? ul(yes) : `<p>Nothing you can afford alone right now.${tog.length ? " Try asking someone." : ""}</p>`) + fold("Not now", no) : tog.length ? `<p class="note">Go and find the person, agree a price out loud, then tap Ask.</p>${ul(tog)}` : `<p>Nobody you need right now.${S.round < 6 ? " Something new will turn up next round." : ""}</p>`}${tab === "with" ? offer(p) : ""}${fold("Done today", done)}</section>`;
+    ${tab === "own" ? (yes.length ? `<p class="note">Each new one is worth ${R.score.task} point.</p>${ul(yes)}` : `<p>Nothing you can afford alone right now.${tog.length ? " Try asking someone." : ""}</p>`) + fold("Not now", no) : tog.length ? `<p class="note">Each one is worth <b>${two} points</b> to you. Find the person, agree a price out loud, then tap Ask.</p>${ul(tog)}${none.length ? `<p class="note">Nothing you need from ${list(none).replace(" and ", " or ")} right now${S.round < R.rounds ? ". New needs turn up as the day goes on" : ""}.</p>` : ""}` : `<p>Nobody you need right now.${S.round < 6 ? " Something new will turn up next round." : ""}</p>`}${tab === "with" ? offer(p) : ""}${fold("Done today", done, true)}</section>`;
   }
   function offer(p) {
     const h = P[p.persona].helps, o = ENGINE.alive(S).filter(q => q.id !== p.id), g = ui.give || {};
@@ -175,7 +193,7 @@
   const lowest = p => K.reduce((a, b) => p.m[b] < p.m[a] ? b : a);
   function incoming(p) {
     const x = Object.values(S.asks).find(a => a.to === p.id && a.status === "open"); if (!x || S.phase !== "act") return "";
-    if (ui.seen !== x.id) { ui.seen = x.id; ui.seenAt = Date.now(); }
+    if (ui.seen !== x.id) { ui.seen = x.id; ui.seenAt = Date.now(); buzz(); }
     if (ui.ask) return "";
     const q = S.players[x.from], t = ENGINE.terms(S, x), ok = ENGINE.can(p, t.pay), c = x.kind === "life" ? ENGINE.lifeCard(q) : null;
     const what = x.sq && DATA.extras[x.sq] ? `asks you: ${SQ[x.sq].name.toLowerCase()}` : x.kind === "laptop" ? "wants to borrow your laptop for this round" : c ? `needs help: ${c.n}` : x.swap ? "wants to swap tips" : `wants ${P[p.persona].helps.verb.toLowerCase()}`;
@@ -187,7 +205,7 @@
     else if (a.kind === "life") { const c = ENGINE.lifeCard(p); folk = ENGINE.alive(S).filter(q => q.id !== p.id && c.ask.who.includes(q.persona) && !p.life.signed.includes(q.persona)); title = c.ask.l; }
     else { folk = ENGINE.alive(S).filter(q => q.persona === "tanya"); title = "Borrow a laptop"; }
     const to = folk.some(q => q.id === a.to) ? a.to : folk.length === 1 ? folk[0].id : null; a.to = to;
-    return `<aside class="sheet" role="dialog" aria-label="Ask for help">${inc ? `<p class="wait">${who(S.players[inc.from])} is asking you for something. You'll see it when you close this.</p>` : ""}<h2>${title}</h2><fieldset><legend>Who did you find?</legend><div class="choose">${folk.map(q => btn(`${dot(q.persona)}${who(q)}`, { a: "to", to: q.id }, to === q.id ? "on" : "")).join("") || "Nobody in the room can do this."}</div></fieldset>${to && a.kind === "square" && !swap ? `<p class="note">It costs ${him(S.players[to].persona)} ${amt(ENGINE.helpPay(S.players[to]))} to do this for you.</p>` : ""}${price ? price(!!to) : ""}${swap ? `<fieldset><legend>You gain 1 on</legend><div class="choose">${K.map(k => btn(`${M[k]} (${p.m[k]})`, { a: "asksend", k }, "main", !to)).join("")}</div></fieldset>` : ""}<div class="two">${btn("Close", { a: "askclose" })}${price || swap ? "" : btn("Send request", { a: "asksend" }, "main", !to)}</div></aside>`;
+    return `<aside class="sheet" role="dialog" aria-label="Ask for help">${inc ? `<p class="wait">${who(S.players[inc.from])} is asking you for something. You'll see it when you close this.</p>` : ""}<h2>${title}</h2><fieldset><legend>Who did you find?</legend><div class="choose">${folk.map(q => btn(`${dot(q.persona)}${who(q)}`, { a: "to", to: q.id }, to === q.id ? "on" : "")).join("") || "Nobody in the room can do this."}</div></fieldset>${a.kind === "square" ? `<ul class="deal"><li>You get <b>${R.score.task + R.score.togetherExtra} points${swap ? " and 1 on a meter" : ""}</b></li>${to && !swap ? `<li>It costs ${him(S.players[to].persona)} <b>${amt(ENGINE.helpPay(S.players[to]))}</b></li>` : ""}</ul>` : ""}${price ? price(!!to) : ""}${swap ? `<fieldset><legend>You gain 1 on</legend><div class="choose">${K.map(k => btn(`${M[k]} (${p.m[k]})`, { a: "asksend", k }, "main", !to)).join("")}</div></fieldset>` : ""}<div class="two">${btn("Close", { a: "askclose" })}${price || swap ? "" : btn("Send request", { a: "asksend" }, "main", !to)}</div></aside>`;
   }
   function myEnd(p) { const s = ENGINE.score(p), c = P[p.persona], sg = s.diff > 0 ? `${s.diff} better than` : s.diff < 0 ? `${-s.diff} short of` : "level with"; return `<section><h2>${c.name}'s day scored ${s.total}</h2><p class="lead">That's ${sg} a typical ${c.name}'s day (${s.typical}).</p><ul class="sumlist"><li><span>Tasks done</span><b>${s.tasks}</b></li><li><span>Done with someone else, 1 extra each</span><b>${s.together}</b></li><li><span>Lowest number (${s.low}), counted twice</span><b>${s.low * 2}</b></li></ul><p>You helped ${p.gave} time${p.gave === 1 ? "" : "s"}${p.gifts ? `, gave ${p.gifts} gift${p.gifts === 1 ? "" : "s"}` : ""} and said no ${p.refused} time${p.refused === 1 ? "" : "s"}. None of that scored. Should it?</p><p>${p.firstDry ? `${M[p.firstDry.k]} ran out first, in round ${p.firstDry.round}. Was that the one you expected?` : "No meter ever ran out. Whose did?"}</p><p>Find someone who was a different person today. Tell them one moment from your day.</p></section>${changes(p)}`; }
 
@@ -207,9 +225,10 @@
     <p class="ask">${TALK[(S.round - 1) % TALK.length]}</p></div>`;
   }
   const steps = { lobby: ["Start the day", "next"], between: ["Next part of the day", "next"], news: ["Start the round", "go"], act: ["Ring the bell early", "bell"] };
+  const going = () => ENGINE.alive(S).filter(p => !p.bot && !p.sit && (canAct(p) || (p.life && !p.life.done))), unvoted = () => ENGINE.alive(S).filter(p => !p.bot && !(p.id in S.vote.by));
   function controls() {
-    if (S.phase === "end") { const i = S.slide || 0; return `<nav class="ctrl">${btn("Back", { h: "reveal", i: i - 1 }, "", !i)}<span>${i + 1} of ${SLIDES.length}</span>${btn("Next", { h: "reveal", i: i + 1 }, "main", i >= SLIDES.length - 1)}</nav>`; }
-    if (S.phase === "vote") return `<nav class="ctrl">${S.vote.win === undefined ? btn("Count the votes", { h: "count" }, "main", mode === "solo" ? !(me in S.vote.by) : !Object.keys(S.vote.by).length) : btn("Carry on with the day", { h: "close" }, "main")}</nav>`;
+    if (S.phase === "end") { const i = S.slide || 0; return `<nav class="ctrl">${btn("Back", { h: "reveal", i: i - 1 }, "", !i)}<span>${i + 1} of ${SLIDES.length}</span>${btn("Next", { h: "reveal", i: i + 1 }, "main", i >= SLIDES.length - 1)}${i >= SLIDES.length - 1 ? btn(ui.sure === "again" ? "Clear these scores and start again?" : "Play again, same people", { h: "again" }, ui.sure === "again" ? "sure main" : "") : ""}</nav>`; }
+    if (S.phase === "vote") return `<nav class="ctrl">${mode === "host" && S.vote.win === undefined ? `<p class="sayit">${ui.sure === "count" ? `${list(unvoted().map(p => esc(p.name)))} ${unvoted().length > 1 ? "haven't" : "hasn't"} voted yet.` : "Ask two people who disagree to say why."}</p>` : ""}${S.vote.win === undefined ? btn(ui.sure === "count" ? "Count anyway" : "Count the votes", { h: "count" }, ui.sure === "count" ? "main sure" : "main", mode === "solo" ? !(me in S.vote.by) : !Object.keys(S.vote.by).length) : btn("Carry on with the day", { h: "close" }, "main")}</nav>`;
     if (mode === "solo") {
       const p = S.players[me]; if (S.phase === "lobby") return "";
       if (S.phase === "act") { const fin = p.sit || p.acts >= R.actionsPerRound; return `<nav class="ctrl">${btn(fin ? "Ring the bell: end the round" : "End the round early", { h: "bell" }, fin ? "main" : "", !!(p.life && !p.life.done && !p.sit))}</nav>`; }
@@ -218,8 +237,9 @@
     const mins = ui.people ? `<div class="people"><h3>People in the game</h3><ul>${ENGINE.alive(S).map(p => `<li>${dot(p.persona)}<span>${who(p)}</span>${btn(ui.out === p.id ? "Tap again to remove" : "Remove", { a: "out", to: p.id })}</li>`).join("") || "<li>Nobody yet</li>"}</ul><p>Anyone who leaves can come back with the code ${code} and tap their name.</p><p>If this laptop stops, open the game on another one, type ${code} and tap "Host from here".</p></div>` : "";
     const more = mode === "host" ? btn(ui.people ? "Close" : "People", { a: "people" }) : "";
     const SAY = { lobby: "Read out: \"You'll each be somebody else today. Your phone has your numbers. Everything else happens in this room.\"", news: "Read it aloud, one person at a time.", act: "Nothing to do. It rings by itself when time is up or everyone is finished.", between: "Give this a minute of talk, then carry on." };
-    const [l, a] = steps[S.phase]; const n = ENGINE.alive(S).length;
-    return `<nav class="ctrl">${mins}${SAY[S.phase] ? `<p class="sayit">${SAY[S.phase]}</p>` : ""}${S.phase === "between" && S.round === R.rounds - 2 ? btn("Running late: skip to 10 pm", { h: "next", skip: 1 }) : ""}${S.phase === "lobby" && mode === "host" ? `<label>Minutes a round <select id="mins">${[3, 4, 5, 6, 7, 8, 10].map(x => `<option ${x === S.minutes ? "selected" : ""}>${x}</option>`).join("")}</select></label>` : ""}${btn(l, { h: a }, "main", S.phase === "lobby" && n < 2)}${more}</nav>`;
+    if (S.phase === "act" && ui.sure === "bell") SAY.act = `${list(going().map(p => esc(p.name)))} ${going().length > 1 ? "are" : "is"} still choosing.`;
+    const [l, a] = steps[S.phase], sure = a === "bell" && ui.sure === "bell"; const n = ENGINE.alive(S).length;
+    return `<nav class="ctrl">${mins}${SAY[S.phase] ? `<p class="sayit">${SAY[S.phase]}</p>` : ""}${S.phase === "between" && S.round === R.rounds - 2 ? btn("Running late: skip to 10 pm", { h: "next", skip: 1 }) : ""}${S.phase === "lobby" && mode === "host" ? `<label>Minutes a round <select id="mins">${[3, 4, 5, 6, 7, 8, 10].map(x => `<option ${x === S.minutes ? "selected" : ""}>${x}</option>`).join("")}</select></label>` : ""}${btn(sure ? "Ring it anyway" : l, { h: a }, sure ? "main sure" : "main", S.phase === "lobby" && n < 2)}${more}</nav>`;
   }
   function big() {
     if (!S || !S.made) return `<main class="plain"><h1>Opening the game</h1></main>`;
@@ -244,12 +264,13 @@
     if (f.k === "laptop") return `${n(q)} lent ${n(p)} a laptop.`;
     if (f.k === "gift") return `${n(p)} gave ${n(q)} 1 ${M[f.m]}.`;
     if (f.k === "cancel") return p === q ? `${n(p)} called on the worker network.` : `${n(p)} got ${n(q)} out of trouble.`;
+    if (f.k === "tip") return `${n(p)} showed ${n(q)} a way round the trouble.`;
     if (f.k === "loan") return `${n(p)} took a loan on the app.`;
     return "Somebody asked for help and was told no.";
   }
   function board(L) {
-    const face = p => p.persona, want = {}; for (const p of L) if (!p.sit && p.acts < R.actionsPerRound) for (const q of openTasks(p)) if (SQ[q].with && SQ[q].with !== p.persona) (want[SQ[q].with] = want[SQ[q].with] || new Set()).add(p.name);
-    const state = p => { const w = ENGINE.busy(S, p), z = K.filter(k => p.m[k] === 0); return p.sit ? "Missing this round" : p.life && !p.life.done ? "Dealing with something" : w ? `Waiting for ${esc(S.players[w.to].name)}` : p.acts >= R.actionsPerRound ? "Finished" : !canAct(p) ? "Nothing left to do" : z.length ? `Out of ${list(z.map(k => M[k]))}` : "Choosing"; };
+    const face = p => p.persona, want = {}; for (const p of L) if (!p.sit && !p.enough && p.acts < R.actionsPerRound) for (const q of openTasks(p)) if (SQ[q].with && SQ[q].with !== p.persona) (want[SQ[q].with] = want[SQ[q].with] || new Set()).add(p.name);
+    const state = p => { const w = ENGINE.busy(S, p), z = K.filter(k => p.m[k] === 0); return p.sit ? "Missing this round" : p.life && !p.life.done ? "Dealing with something" : w ? `Waiting for ${esc(S.players[w.to].name)}` : p.enough || p.acts >= R.actionsPerRound ? "Finished" : !canAct(p) ? "Nothing left to do" : z.length ? `Out of ${list(z.map(k => M[k]))}` : "Choosing"; };
     const c = DATA.city[S.city], feed = S.feed.slice(-8).reverse(), small = L.length > 12;
     const now = `<section class="now"><div class="clock">${clock()}</div><p class="today"><b>${c.n}.</b> ${c.x}</p>${S.laws.map(l => `<p class="law">${l.says}</p>`).join("")}${R.rushRounds.includes(S.round) ? `<p class="law">Rush hour: getting to work costs 1 more Time.</p>` : ""}</section>`,
       people = `<section class="who"><h2>Who's doing what</h2><ul class="${small ? "small" : ""}">${L.map(p => `<li style="--p:${P[p.persona].colour}" class="${p.sit ? "away" : ""}">${small ? "" : STORYUI.face(face(p), 48)}<span><b>${esc(p.name)}</b><small>${P[p.persona].name}</small></span><span class="st">${state(p)}<i class="acts">${[0, 1, 2].slice(0, R.actionsPerRound).map(i => `<u class="${i < p.acts ? "f" : ""}"></u>`).join("")}</i></span></li>`).join("")}</ul></section>`,
@@ -287,7 +308,7 @@
   function draw() {
     let h = mode === "home" ? home() : mode === "story" ? STORYUI.screen(tale)  : mode === "watch" ? big() : mode === "host" ? big() + (S && S.made && S.host === hostId ? controls() : "") : phone();
     if (mode === "solo" && S) h = `<div class="tabs">${btn("Your phone", { a: "view", v: "phone" }, view === "phone" ? "on" : "")}${btn("The room's big screen", { a: "view", v: "big" }, view === "big" ? "on" : "")}${btn("Leave", { a: "leave" })}</div>` + (view === "phone" ? phone() : big()) + controls();
-    h = `<div>${msg || !online ? `<p class="banner" role="status">${msg || "Reconnecting. Your moves are safe."}</p>` : ""}</div>` + h;
+    h = `<div>${mode !== "home" && S && S.build && S.build !== R.build ? `<p class="banner">This screen has a different version of the game from the host's. ${btn("Refresh", { a: "reload" })} If this stays, start a new game.</p>` : ""}${msg || !online ? `<p class="banner" role="status">${msg || "Reconnecting. Your moves are safe."}</p>` : ""}</div>` + h;
     const t = document.createElement("template"); t.innerHTML = h;
     const A = [...app.childNodes], B = [...t.content.childNodes]; B.forEach((n, i) => A[i] ? morph(A[i], n) : app.append(n)); A.slice(B.length).forEach(n => n.remove());
   }
@@ -296,7 +317,11 @@
   document.addEventListener("pointerdown", e => { down = sig(e.target.closest("button")); }, true);
   document.addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b || b.disabled) return; if (e.detail && down !== null && down !== sig(b)) return; const d = b.dataset; msg = "";
-    if (d.h) { if (d.h === "bell" && !b.classList.contains("sure") && ENGINE.alive(S).some(p => !p.bot && !p.sit && canAct(p)) && mode === "host" && clock() !== "Time's up") { b.textContent = "Some people aren't done. Ring anyway?"; b.classList.add("sure"); return; } host({ a: d.h, ...(d.i !== undefined && { i: +d.i }), ...(d.skip && { skip: 1 }), ...(d.who && { who: d.who }) }); if (d.h === "go") ui.tab = null; if (["go", "next", "bell", "reveal", "count", "close"].includes(d.h)) scrollTo(0, 0); return; }
+    if (d.h) {
+      if (d.h !== "reveal" && Date.now() - changedAt < 500) return;   // a double tap must not skip a step
+      const unsure = { bell: () => mode === "host" && clock() !== "Time's up" && going().length, count: () => mode === "host" && unvoted().length, again: () => true }[d.h];
+      if (unsure && ui.sure !== d.h && unsure()) { ui.sure = d.h; clearTimeout(ui.sureT); ui.sureT = setTimeout(() => { ui.sure = null; draw(); }, 5000); return draw(); }
+      clearTimeout(ui.sureT); ui.sure = null; host({ a: d.h, ...(d.h === "again" && { seed: Math.floor(Math.random() * 1e9) }), ...(d.i !== undefined && { i: +d.i }), ...(d.skip && { skip: 1 }), ...(d.who && { who: d.who }) }); if (d.h === "go") ui.tab = null; if (["go", "next", "bell", "reveal", "count", "close", "again"].includes(d.h)) scrollTo(0, 0); return; }
     if (d.s) { if (d.s === "home") { mode = "home"; tale = null; } else if (d.s === "next") { tale.flash = null; STORY.next(tale); } else if (d.s === "back") tale.out = null; else { if (d.s !== "convert") tale.flash = null; STORY.choose(tale, d.s); } keep(); draw(); if (d.s !== "convert") scrollTo(0, 0); return; }
     const p = S && S.players[me];
     switch (d.a) {
@@ -307,14 +332,15 @@
       case "persona": return send({ a: "persona", persona: d.k }); case "shield": return send({ a: "shield", to: d.to });
       case "dry": return send({ a: "dry", k: d.k, loan: !!d.loan }); case "vote": return send({ a: "vote", card: +d.card });
       case "life": return send({ a: "life", o: +d.o }); case "network": return send({ a: "network", to: d.to });
+      case "reload": return location.reload(); case "enough": return send({ a: "enough", on: !!d.on });
       case "afterok": ui.after = null; return draw(); case "giveto": ui.give = { to: d.to }; return draw(); case "give": { const to = ui.give.to; ui.give = null; return send({ a: "give", to, k: d.k }); }
       case "convert": case "undo": ui.after = null; return send({ a: d.a }); case "cancel": return send({ a: "cancel", id: d.id });
-      case "tick": b.disabled = true; ui.quiet = ENGINE.cost(S, p, d.sq).name; ui.after = p.done[d.sq] ? null : { sq: d.sq }; return send({ a: "tick", sq: d.sq, ...(d.or && { or: 1 }) });
+      case "tick": if (Date.now() - tickAt < 400) return; tickAt = Date.now(); b.disabled = true; ui.quiet = ENGINE.cost(S, p, d.sq).name; ui.after = p.done[d.sq] ? null : { sq: d.sq }; return send({ a: "tick", sq: d.sq, ...(d.or && { or: 1 }) });
       case "askopen": ui.k = null; ui.ask = { kind: d.kind, sq: d.sq }; return draw(); case "askclose": ui.ask = null; return draw();
       case "to": ui.ask.to = d.to; return draw(); case "meter": ui.k = d.k; return draw();
       case "asksend": { const a = ui.ask; ui.ask = null; return send({ a: "ask", kind: a.kind, to: a.to, ...(a.sq && { sq: a.sq, price: +(d.price || 0), k: d.k || lowest(p) }) }); }
       case "answer": { if (Date.now() - (ui.seenAt || 0) < 600) return; const k = ui.k || lowest(p); ui.k = null; return send({ a: "answer", id: d.id, yes: !!d.yes, k }); }
-      case "seat": if (ui.seat !== d.to) { ui.seat = d.to; return draw(); } me = d.to; store.set("dib-me-" + code, me); ui = {}; lastLog = 0; claims = (S.players[me].claims || 0) + 1; return send({ a: "claim" });
+      case "seat": if (ui.seat !== d.to && !d.sure) { ui.seat = d.to; return draw(); } me = d.to; store.set("dib-me-" + code, me); sess.set("dib-me-" + code, me); sess.set("dib-claimed-" + code, "1"); ui = {}; lastLog = 0; claims = (S.players[me].claims || 0) + 1; return send({ a: "claim" });
       case "watch": history.replaceState(null, "", "#" + code + "-watch"); scrollTo(0, 0); return openRoom(code, false, true);
       case "boss": if (mode === "player" && !ui.boss) { ui.boss = true; setTimeout(() => { if (ui.boss) { ui.boss = false; draw(); } }, 5000); return draw(); }
         hostId = hostId || NET.uid(); store.set("dib-host-" + code, hostId); mode = "host"; ui = {}; history.replaceState(null, "", "#" + code + "-host"); scrollTo(0, 0); return host({ a: "takehost" });
@@ -329,6 +355,8 @@
   // keep the host's screen awake, or the bell can't ring
   let awake = null; const stayAwake = async () => { if (mode !== "host" || document.hidden || (awake && !awake.released) || !navigator.wakeLock) return; try { awake = await navigator.wakeLock.request("screen"); } catch {} };
   document.addEventListener("click", stayAwake); document.addEventListener("visibilitychange", stayAwake);
+  // a request nobody answers closes itself, so one busy person can't hold up another
+  setInterval(() => { if (mode !== "player" || !S || S.phase !== "act" || !S.players[me]) return; const x = ENGINE.busy(S, S.players[me]); if (!x) { ui.mine = null; return; } if (!ui.mine || ui.mine.id !== x.id) ui.mine = { id: x.id, at: Date.now() }; else if (Date.now() - ui.mine.at > R.askSeconds * 1000) { ui.mine = null; toast([`${who(S.players[x.to])} didn't answer, so your request closed.`]); send({ a: "cancel", id: x.id }); } }, 1000);
   let idle = 0;
   setInterval(() => { // the facilitator's screen rings the bell by itself
     if (mode !== "host" || !S || S.host !== hostId || S.phase !== "act") { idle = 0; return; }
