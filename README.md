@@ -4,6 +4,10 @@
 
 **Play in a room** is the group game. Players use their phones as a scorecard. The facilitator's laptop or projector shows the City card, timer, vote and debrief. No app to install and no player sign-in.
 
+## In the room
+
+The big screen carries the news, the four lives side by side and a question to talk about. Phones hold your own numbers and confirm deals. The bell rings by itself. The facilitator reads the news aloud, presses the button at the bottom and lets people talk.
+
 ## Where it lives
 
 | Part | Where |

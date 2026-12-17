@@ -1,25 +1,27 @@
 // The rules. Every phone replays the same ordered list of events, so all phones always agree.
 const ENGINE = (DATA => {
-  const K = ["t", "m", "e", "s"], R = DATA.rules, P = DATA.personas;
+  const K = ["t", "m", "e", "s"], R = DATA.rules, P = DATA.personas, SQ = { ...DATA.squares, ...DATA.extras };
   const rng = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   const shuffle = (n, r) => { const a = [...Array(n).keys()]; for (let i = n - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const neg = d => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, -v]));
   const sum = (a, b) => { const o = { ...a }; for (const k in b) o[k] = (o[k] || 0) + b[k]; return o; };
   const clone = o => JSON.parse(JSON.stringify(o));
 
-  function fresh() { return { made: false, phase: "lobby", round: 0, players: {}, order: [], asks: {}, city: null, cityLog: [], vote: null, votes: [], lifeAt: {}, trades: [], undo: {}, n: 0, skipped: [] }; }
+  function fresh() { return { made: false, phase: "lobby", round: 0, players: {}, order: [], asks: {}, city: null, cityLog: [], vote: null, votes: [], lifeAt: {}, trades: [], undo: {}, n: 0, skipped: [], laws: [], gifts: [] }; }
   // change a player's meters, remembering why
   function change(S, p, d, why) {
     const real = {};
-    for (const k of K) if (d[k]) { const was = p.m[k]; p.m[k] = Math.max(0, Math.min(10, was + d[k])); if (p.m[k] !== was) real[k] = p.m[k] - was; if (was > 0 && p.m[k] === 0) { p.hit[k] = true; if (!p.firstDry) p.firstDry = { k, round: S.round }; } }
+    for (const k of K) if (d[k]) { const was = p.m[k]; p.m[k] = Math.max(0, Math.min(10, was + d[k])); if (p.m[k] !== was) real[k] = p.m[k] - was; if (was > 0 && p.m[k] === 0) p.hit[k] = true; }
     p.log.push({ r: S.round, why, d: real });
   }
   const can = (p, pay) => K.every(k => p.m[k] >= (pay[k] || 0));
   const short = (p, pay) => K.filter(k => p.m[k] < (pay[k] || 0)).map(k => `${pay[k] - p.m[k]} more ${DATA.meters[k]}`).join(" and ");
   function cost(S, p, sq) {
-    const c = DATA.costs[p.persona][sq], q = DATA.squares[sq], o = { pay: { ...c.pay }, get: c.get || {}, or: c.or, note: c.note, at: c.at || q.at, name: c.name || q.name, extra: "" };
+    const c = DATA.costs[p.persona][sq], q = SQ[sq], o = { pay: { ...c.pay }, get: c.get || {}, or: c.or, note: c.note, at: c.at || q.at, name: c.name || q.name, extra: "" };
     if (q.rush && R.rushRounds.includes(S.round) && !P[p.persona].noRush) { o.pay = sum(o.pay, { t: 1 }); o.extra = "rush hour"; }
-    if (q.online && P[p.persona].laptopExtra && !p.laptop) { o.pay = sum(o.pay, P[p.persona].laptopExtra); o.extra = "shared laptop"; }
+    if (q.online && P[p.persona].laptopExtra && !p.laptop) { o.pay = sum(o.pay, P[p.persona].laptopExtra); o.extra = "1 extra for the shared laptop"; }
+    for (const l of S.laws || []) if (l.lasts[sq]) for (const k in l.lasts[sq]) if (o.pay[k]) o.pay[k] = Math.max(0, o.pay[k] + l.lasts[sq][k]);
+    if (q.from && S.round && S.round < q.from) o.later = DATA.rounds[q.from - 1][0];
     return o;
   }
   const helpPay = p => { const h = P[p.persona]; return h.laptopExtra && !p.laptop ? sum(h.helps.pay, h.laptopExtra) : h.helps.pay; };
@@ -27,7 +29,7 @@ const ENGINE = (DATA => {
   const twins = (S, p) => alive(S).filter(q => q.id !== p.id && q.persona === p.persona);
   // who can be asked for a square
   function helpers(S, p, sq) {
-    const w = DATA.squares[sq].with;
+    const w = SQ[sq].with;
     if (w !== p.persona) return alive(S).filter(q => q.persona === w);
     const t = twins(S, p); return t.length ? t : alive(S).filter(q => q.id !== p.id);
   }
@@ -41,7 +43,7 @@ const ENGINE = (DATA => {
     return "";
   }
   function score(p) {
-    const done = Object.keys(p.done), together = done.filter(q => DATA.squares[q].with).length, low = Math.min(...K.map(k => p.m[k]));
+    const done = Object.keys(p.done), together = done.filter(q => SQ[q].with).length, low = Math.min(...K.map(k => p.m[k]));
     const total = done.length * R.score.task + together * R.score.togetherExtra + low * R.score.lowest;
     return { tasks: done.length, together, low, total, typical: R.typical[p.persona], diff: total - R.typical[p.persona] };
   }
@@ -66,10 +68,10 @@ const ENGINE = (DATA => {
   const top = (cards, t) => cards[t.indexOf(Math.max(...t))];
 
   const DO = {
-    create(S, a) { if (S.made) return; S.made = true; S.rand = rng(a.seed); S.cityDeck = shuffle(DATA.city.length, S.rand); S.minutes = a.minutes || R.minutesPerRound; S.host = a.by; },
+    create(S, a) { if (S.made) return; S.made = true; S.rand = rng(a.seed); S.cityDeck = shuffle(DATA.city.length, S.rand); const el = S.cityDeck.findIndex(c => DATA.city[c].election); if (el < R.rounds && el !== 4) [S.cityDeck[el], S.cityDeck[4]] = [S.cityDeck[4], S.cityDeck[el]]; /* never next to the midday vote */ S.minutes = a.minutes || R.minutesPerRound; S.host = a.by; },
     join(S, a) {
       const old = S.players[a.by]; if (old) { old.gone = false; return; }
-      const p = { id: a.by, name: String(a.name || "Player").slice(0, 18), done: {}, acts: 0, hit: {}, log: [], loan: null, sit: false, gave: 0, refused: 0, bot: !!a.bot };
+      const p = { id: a.by, name: String(a.name || "Player").slice(0, 18), done: {}, acts: 0, hit: {}, log: [], loan: null, sit: false, extra: [], gave: 0, refused: 0, bot: !!a.bot };
       setPersona(p, P[a.persona] ? a.persona : pickPersona(S)); S.players[p.id] = p; S.order.push(p.id);
       if (S.round > 0) change(S, p, { t: -R.lateTime }, "Silk Board Special: joined late");
     },
@@ -80,11 +82,12 @@ const ENGINE = (DATA => {
       let r = S.round + 1; if (a.skip && S.round === R.rounds - 2) { S.skipped.push(r); r++; }
       if (r > R.rounds) return;
       S.round = r; S.phase = "news"; S.city = S.cityDeck[r - 1]; S.cityLog.push(S.city); S.shield = {};
-      for (const p of alive(S)) { p.acts = 0; p.sit = false; p.life = null; p.laptop = false; p.used = {}; }
+      for (const p of alive(S)) { p.acts = 0; p.sit = false; p.life = null; p.laptop = false; p.used = {};
+        if (R.newNeeds.includes(r)) { const o = DATA.order.filter(k => k !== p.persona && alive(S).some(q => q.persona === k)), ids = Object.keys(DATA.extras).filter(x => o.includes(DATA.extras[x].with) && !p.extra.includes(x)), last = p.extra.length && SQ[p.extra[p.extra.length - 1]].with, pool = ids.filter(x => o.length < 2 || SQ[x].with !== last); if (pool.length) p.extra.push(pool[Math.floor(S.rand() * pool.length)]); } }
     },
     dry(S, a) { // loan or sit out
       const p = S.players[a.by]; if (!p || !p.dry || !["between", "news"].includes(S.phase)) return;
-      if (a.loan && p.loan === null && p.m[a.k] === 0 && p.dry.includes(a.k)) { p.loan = { round: S.round, k: a.k }; change(S, p, { [a.k]: R.loanGives }, "Loan-app advance"); p.dry = p.dry.filter(k => k !== a.k); if (!p.dry.length) p.dry = null; else p.mustSit = true; }
+      if (a.loan && S.round <= R.lastLoanRound && p.loan === null && p.m[a.k] === 0 && p.dry.includes(a.k)) { p.loan = { round: S.round, k: a.k }; change(S, p, { [a.k]: R.loanGives }, "Loan-app advance"); p.dry = p.dry.filter(k => k !== a.k); if (!p.dry.length) p.dry = null; else p.mustSit = true; }
       else if (!a.loan) p.mustSit = true;
       if (p.mustSit) p.dry = null;
     },
@@ -92,24 +95,25 @@ const ENGINE = (DATA => {
     go(S, a) { // facilitator: apply the City card and start tasks
       if (S.phase !== "news") return;
       const c = DATA.city[S.city];
+      for (const p of alive(S)) { p.hit = {}; if (S.round > 1 && R.hoursBack) change(S, p, { t: R.hoursBack }, "A new part of the day"); }
       if (!c.election) { const safe = new Set(Object.values(S.shield)); for (const p of alive(S)) { const d = { ...c[p.persona][0] }; if (d.t < 0 && (P[p.persona].shield || safe.has(p.id))) { p.shielded = S.round; delete d.t; } change(S, p, d, c.n); } }
-      for (const p of alive(S)) { if (p.dry || p.mustSit) { p.sit = true; p.sat = (p.sat || 0) + 1; } p.dry = null; p.mustSit = false; p.hit = {}; if (R.lifeRounds.includes(S.round)) drawLife(S, p); }
+      for (const p of alive(S)) { if (p.dry || p.mustSit) { p.sit = true; p.sat = (p.sat || 0) + 1; const back = {}; K.forEach(k => { if (p.m[k] < R.recover) back[k] = R.recover - p.m[k]; }); change(S, p, back, "Stopped to recover"); p.hit = {}; } p.dry = null; p.mustSit = false; if (R.lifeRounds.includes(S.round)) drawLife(S, p); }
       if (c.election && !S.electionDone) { S.electionDone = true; openVote(S, "act"); } else S.phase = "act";
       S.started = a.at;
     },
     tick(S, a) {
-      const p = S.players[a.by]; if (!p || blocked(S, p) || !DATA.squares[a.sq] || DATA.squares[a.sq].with || p.done[a.sq]) return;
-      const c = cost(S, p, a.sq), pay = a.or && c.or ? c.or : c.pay; if (!can(p, pay)) return;
-      const was = snap(p); change(S, p, neg(pay), c.name); if (Object.keys(c.get).length) change(S, p, c.get, c.name); p.done[a.sq] = { round: S.round }; p.acts++; S.undo[p.id] = was;
+      const p = S.players[a.by]; const q = DATA.squares[a.sq]; if (!p || blocked(S, p) || !q || q.with || (p.done[a.sq] && (!q.again || p.done[a.sq].last === S.round))) return;
+      const c = cost(S, p, a.sq), pay = a.or && c.or ? c.or : c.pay; if (c.later || !can(p, pay)) return;
+      const was = snap(p); change(S, p, neg(pay), c.name); if (Object.keys(c.get).length) change(S, p, c.get, c.name); if (p.done[a.sq]) p.done[a.sq].last = S.round; else p.done[a.sq] = { round: S.round, last: S.round }; p.acts++; S.undo[p.id] = was;
     },
     convert(S, a) { const p = S.players[a.by], c = p && P[p.persona].convert; if (!c || S.phase !== "act" || !can(p, c.pay)) return; const was = snap(p); change(S, p, sum(neg(c.pay), c.get), c.label); p.bought = (p.bought || 0) + 1; S.undo[p.id] = was; },
-    undo(S, a) { const u = S.undo[a.by]; if (u && S.phase === "act") { Object.assign(S.players[a.by], clone(u)); delete S.undo[a.by]; } },
+    undo(S, a) { const u = S.undo[a.by]; if (u && S.phase === "act") { const p = S.players[a.by]; Object.keys(p).forEach(k => { if (!(k in u)) delete p[k]; }); Object.assign(p, clone(u)); delete S.undo[a.by]; } },
     life(S, a) { const p = S.players[a.by]; if (!p || S.phase !== "act" || !p.life || p.life.done) return; const o = lifeCard(p).o[a.o]; if (o) finishLife(S, p, o.d, o.l || "took it"); },
     network(S, a) { const p = S.players[a.by], q = S.players[a.to]; if (!p || !p.network || S.phase !== "act" || !q || !q.life || q.life.done) return; p.network--; finishLife(S, q, {}, `cancelled by ${p.name}`); if (q.id !== p.id) p.gave++; },
     ask(S, a) {
       const p = S.players[a.by], q = S.players[a.to]; if (!p || !q || q.gone || p === q || S.phase !== "act" || busy(S, p)) return;
       const ask = { id: a.u, from: p.id, to: q.id, kind: a.kind, price: 0, status: "open", round: S.round };
-      if (a.kind === "square") { if (blocked(S, p) || p.done[a.sq] || !DATA.squares[a.sq] || !helpers(S, p, a.sq).includes(q)) return; ask.sq = a.sq; ask.swap = DATA.squares[a.sq].with === p.persona; ask.price = ask.swap ? 0 : Math.max(0, Math.min(10, a.price | 0)); if (ask.swap) ask.k = K.includes(a.k) ? a.k : "t"; if (p.m.m < ask.price) return; }
+      if (a.kind === "square") { if (blocked(S, p) || p.done[a.sq] || !SQ[a.sq] || (DATA.extras[a.sq] && !p.extra.includes(a.sq)) || !helpers(S, p, a.sq).includes(q)) return; ask.sq = a.sq; ask.swap = SQ[a.sq].with === p.persona; ask.price = ask.swap ? 0 : Math.max(0, Math.min(10, a.price | 0)); if (ask.swap) ask.k = K.includes(a.k) ? a.k : "t"; if (p.m.m < ask.price) return; }
       else if (a.kind === "life") { const c = lifeCard(p); if (!c || p.life.done || !c.ask || !c.ask.who.includes(q.persona) || p.life.signed.includes(q.persona) || p.m.m < (c.ask.price || 0)) return; ask.price = c.ask.price || 0; }
       else if (a.kind === "laptop") { if (!P[p.persona].laptopExtra || p.laptop || q.persona !== "tanya") return; }
       else return;
@@ -124,7 +128,7 @@ const ENGINE = (DATA => {
       if (x.kind === "square") {
         if (blocked(S, p) || p.done[x.sq]) { x.status = "gone"; return; }
         if (x.swap) { const same = q.persona === p.persona; change(S, p, { [x.k]: 1 }, "Swapped tips"); change(S, q, { [K.includes(a.k) ? a.k : "t"]: 1 }, "Swapped tips"); if (same && !q.done[x.sq]) q.done[x.sq] = { round: S.round, with: p.id }; }
-        else { if (x.price) change(S, p, { m: -x.price }, DATA.squares[x.sq].name); change(S, q, sum(neg(t.pay), { m: x.price }), `Helped ${p.name}`); q.gave++; }
+        else { if (x.price) change(S, p, { m: -x.price }, SQ[x.sq].name); change(S, q, sum(neg(t.pay), { m: x.price }), `Helped ${p.name}`); q.gave++; }
         p.done[x.sq] = { round: S.round, with: q.id, price: x.price }; p.acts++;
       } else if (x.kind === "laptop") { p.laptop = true; q.gave++; }
       else {
@@ -134,6 +138,10 @@ const ENGINE = (DATA => {
       }
       x.status = "yes"; S.trades.push({ ...x }); delete S.undo[p.id]; delete S.undo[q.id];
     },
+    give(S, a) { // hand over 1 Money or 1 Time, no strings
+      const p = S.players[a.by], q = S.players[a.to]; if (!p || !q || q.gone || p === q || S.phase !== "act" || !["m", "t"].includes(a.k) || p.m[a.k] < 1 || q.m[a.k] > 9) return;
+      change(S, p, { [a.k]: -1 }, `Gave to ${q.name}`); change(S, q, { [a.k]: 1 }, `A gift from ${p.name}`); p.gifts = (p.gifts || 0) + 1; S.gifts.push({ from: p.id, to: q.id, k: a.k, round: S.round }); delete S.undo[p.id]; delete S.undo[q.id];
+    },
     bell(S) {
       if (S.phase !== "act") return; S.undo = {};
       Object.values(S.asks).forEach(a => { if (a.status === "open") a.status = "gone"; });
@@ -141,13 +149,13 @@ const ENGINE = (DATA => {
         if (p.life && !p.life.done) finishLife(S, p, lifeCard(p).o[0].d, "time ran out");
         const f = P[p.persona].after; if (f && f.rounds.includes(S.round) && !(f.unless && p.done[f.unless])) change(S, p, f.change, f.why);
         if (p.loan && p.loan.round < S.round) change(S, p, { m: -R.loanCosts }, "Loan repayment");
-        const dry = K.filter(k => p.m[k] === 0 && p.hit[k]); p.dry = dry.length && S.round < R.rounds ? dry : null; p.mustSit = false;
-        if (p.dry && p.loan) { p.mustSit = true; p.dry = null; }
+        const dry = K.filter(k => p.m[k] === 0 && p.hit[k]); if (dry.length && !p.firstDry) p.firstDry = { k: dry[0], round: S.round }; p.dry = dry.length && S.round < R.rounds ? dry : null; p.mustSit = false;
+        if (p.dry && (p.loan || S.round > R.lastLoanRound || p.dry.length > 1)) { p.mustSit = true; p.dry = null; }
       }
-      if (S.round === R.policyAfter) openVote(S, "between"); else S.phase = S.round >= R.rounds ? "end" : "between";
+      if (S.round === R.policyAfter && !(S.votes.length && S.votes[S.votes.length - 1].round === S.round)) openVote(S, "between"); else S.phase = S.round >= R.rounds ? "end" : "between";
     },
     vote(S, a) { if (S.phase === "vote" && !S.vote.win && S.players[a.by] && S.vote.cards.includes(a.card)) S.vote.by[a.by] = a.card; },
-    count(S) { if (S.phase !== "vote" || S.vote.win !== undefined) return; const v = S.vote; v.tally = tally(S, v); v.weighted = tally(S, v, true); v.win = top(v.cards, v.tally); v.weightedWin = top(v.cards, v.weighted); const c = DATA.policy[v.win]; for (const p of alive(S)) { change(S, p, c[p.persona] || {}, c.n); if (p.dry) { p.dry = p.dry.filter(k => p.m[k] === 0); if (!p.dry.length) p.dry = null; } } S.votes.push(v); },
+    count(S) { if (S.phase !== "vote" || S.vote.win !== undefined) return; const v = S.vote; v.tally = tally(S, v); v.weighted = tally(S, v, true); v.win = top(v.cards, v.tally); v.weightedWin = top(v.cards, v.weighted); const c = DATA.policy[v.win]; for (const p of alive(S)) { change(S, p, c[p.persona] || {}, c.n); if (p.dry) { p.dry = p.dry.filter(k => p.m[k] === 0); if (!p.dry.length) p.dry = null; } } v.round = S.round; S.votes.push(v); if (c.lasts) S.laws.push(c); },
     close(S, a) { if (S.phase !== "vote" || S.vote.win === undefined) return; S.phase = S.vote.back; if (S.phase === "act") S.started = a.at; },
     reveal(S, a) { if (S.phase === "end") S.slide = Math.max(0, a.i | 0); },
     minutes(S, a) { if (a.n > 0) S.minutes = a.n; }
@@ -166,6 +174,6 @@ const ENGINE = (DATA => {
     for (const a of events) { if (!a || seen.has(a.u)) continue; seen.add(a.u); if (a.a !== "create" && !S.made) continue; if (HOST.has(a.a) && a.by !== S.host) continue; if (Object.hasOwn(DO, a.a)) { try { DO[a.a](S, a); } catch (e) { if (typeof console !== "undefined") console.warn("skipped", a, e); } S.n++; } }
     return S;
   }
-  return { K, replay, cost, can, short, blocked, helpers, terms, helpPay, score, alive, twins, lifeCard, busy, neg, sum };
+  return { K, SQ, replay, cost, can, short, blocked, helpers, terms, helpPay, score, alive, twins, lifeCard, busy, neg, sum };
 })(typeof DATA !== "undefined" ? DATA : require("./data.js"));
 if (typeof module !== "undefined") module.exports = ENGINE;

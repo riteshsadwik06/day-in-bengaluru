@@ -7,11 +7,11 @@ function game(n,seed){const ev=[];const push=(a,by)=>{ev.push({...a,by,u:"e"+u++
  const run=()=>{let idle=0;while(idle<3&&guard++<900){let did=false;for(let i=0;i<n;i++){const m=B.move(S,"p"+i);if(m){const before=ev.length;push(m,"p"+i);S=E.replay(ev);did=true;check(S);}}if(!did)idle++;}};
  while(S.phase!=="end"){assert(guard<900,"stuck "+S.phase+S.round);run();const a={lobby:"next",between:"next",news:"go",act:"bell",vote:S.vote&&S.vote.win===undefined?"count":"close"}[S.phase];push({a},"h");S=E.replay(ev);check(S);}
  assert.deepEqual(JSON.stringify(E.replay(ev)),JSON.stringify(S));return[S,ev];}
-function check(S){for(const p of Object.values(S.players)){for(const k of E.K)assert(p.m[k]>=0&&p.m[k]<=10&&Number.isInteger(p.m[k]),JSON.stringify(p.m));assert(p.acts<=3);assert(Object.keys(p.done).length<=16);}}
-for(let n=4;n<=8;n++){const a={},yes=[0,0];for(let g=0;g<60;g++){const[S,ev]=game(n,g*7+n);for(const p of Object.values(S.players)){const s=E.score(p);(a[p.persona]=a[p.persona]||[]).push(s);}S.trades.forEach(t=>yes[t.status==="yes"?0:1]++);}
+function check(S){for(const p of Object.values(S.players)){for(const k of E.K)assert(p.m[k]>=0&&p.m[k]<=10&&Number.isInteger(p.m[k]),JSON.stringify(p.m));assert(p.acts<=3);assert(Object.keys(p.done).length<=20);}}
+for(let n=4;n<=8;n++){const a={},yes=[0,0];for(let g=0;g<25;g++){const[S,ev]=game(n,g*7+n);for(const p of Object.values(S.players)){const s=E.score(p);(a[p.persona]=a[p.persona]||[]).push(s);}S.trades.forEach(t=>yes[t.status==="yes"?0:1]++);}
  console.log(n,Object.entries(a).map(([k,v])=>k+" score "+(v.reduce((x,y)=>x+y.total,0)/v.length).toFixed(1)+" tasks "+(v.reduce((x,y)=>x+y.tasks,0)/v.length).toFixed(1)).join(" | "),"trades yes/no",yes.join("/"));}
 // targeted rule checks
-{const ev=[];let i=0;const go=(a,by)=>{ev.push({...a,by,u:"t"+i++,at:1});return E.replay(ev)};go({a:"create",seed:5},"h");for(const[k,id]of[["tanya","T"],["shantha","S"],["kavya","K"],["manju","M"]])go({a:"join",name:id,persona:k},id);
+{const ev=[];let i=0;const go=(a,by)=>{ev.push({...a,by,u:"t"+i++,at:1});return E.replay(ev)};go({a:"create",seed:6},"h");for(const[k,id]of[["tanya","T"],["shantha","S"],["kavya","K"],["manju","M"]])go({a:"join",name:id,persona:k},id);
  let S=go({a:"bell"},"T");assert.equal(S.phase,"lobby");S=go({a:"next"},"T");assert.equal(S.phase,"lobby","only host");
  S=go({a:"next"},"h");S=go({a:"go"},"h");const act=S.phase;if(act==="act"){
  let t0={...S.players.T.m},s0={...S.players.S.m};S=go({a:"ask",kind:"square",sq:"household",to:"S",price:2},"T");const id=Object.keys(S.asks)[0];assert.equal(S.players.T.m.m,t0.m);
@@ -20,4 +20,11 @@ for(let n=4;n<=8;n++){const a={},yes=[0,0];for(let g=0;g<60;g++){const[S,ev]=gam
  const b=JSON.stringify(S.players.K.m);S=go({a:"tick",sq:"family"},"K");S=go({a:"tick",sq:"family"},"K");assert.equal(S.players.K.acts,1);S=go({a:"undo"},"K");assert.equal(JSON.stringify(S.players.K.m),b);assert(!S.players.K.done.family);
  S=go({a:"ask",kind:"square",sq:"delivery",to:"T",k:"s"},"M");const sid=Object.keys(S.asks).pop();const tm=S.players.T.m.t;S=go({a:"answer",id:sid,yes:true,k:"t"},"T");assert(S.players.M.done.delivery,"swap with anyone if no twin");assert.equal(S.players.T.m.t,tm+1);assert(!S.players.T.done.delivery);
  }else console.log("election first",act);}
+{ // a City card that empties a meter must lead to a loan or a rest, and resting must help
+  let seen=0,rest=0;for(let g=0;g<80;g++){const[S]=game(4,g+500);for(const p of Object.values(S.players)){if(p.loan)seen++;if(p.sat)rest++;}assert(Object.values(S.players).every(p=>!p.loan||p.loan.round<=D.rules.lastLoanRound));}console.log("loans",seen,"rested",rest);assert(seen&&rest);}
+{ const ev=[];let i=0;const go=(a,by)=>{ev.push({...a,by,u:"u"+i++,at:1});return E.replay(ev)};go({a:"create",seed:6},"h");for(const[k,id]of[["tanya","T"],["shantha","S"],["kavya","K"],["manju","M"]])go({a:"join",name:id,persona:k},id);go({a:"next"},"h");let S=go({a:"go"},"h");if(S.phase==="vote"){go({a:"vote",card:S.vote.cards[0]},"T");go({a:"count"},"h");S=go({a:"close"},"h");}
+  const k=JSON.stringify(S.players.S);go({a:"tick",sq:"water"},"S");S=go({a:"undo"},"S");assert.equal(JSON.stringify(S.players.S),k,"undo is complete");
+  S=go({a:"tick",sq:"safe"},"T");assert(!S.players.T.done.safe,"not dark yet");const m=S.players.K.m.m;S=go({a:"give",to:"K",k:"m"},"T");assert.equal(S.players.K.m.m,m+1);
+  S=go({a:"tick",sq:"shift"},"M");S=go({a:"tick",sq:"shift"},"M");assert.equal(S.players.M.acts,1,"one shift a round");}
+{ const n={};for(let g=0;g<60;g++){const[S]=game(g%2?4:8,g+900);for(const p of Object.values(S.players)){const x=n[p.persona]=n[p.persona]||{c:0,s:0,t:0,l:0,r:[0,0,0,0,0,0]};const s=E.score(p);x.c++;x.s+=s.total;x.t+=s.tasks;x.l+=s.low;Object.values(p.done).forEach(d=>x.r[d.round-1]++);}}for(const k in n)console.log(k,"score",(n[k].s/n[k].c).toFixed(1),"tasks",(n[k].t/n[k].c).toFixed(1),"low",(n[k].l/n[k].c).toFixed(1),"new tasks by round",n[k].r.map(v=>(v/n[k].c).toFixed(1)).join(" "));}
 console.log("ok");

@@ -3,19 +3,23 @@
 // Meters are written t (Time), m (Money), e (Energy), s (Safety).
 const DATA = {
   rules: {
-    version: "v2 test",
+    version: "v3 test",
     rounds: 6,
     actionsPerRound: 3,
     minutesPerRound: 6,
     loans: 1,                 // loan-app advances allowed per player
     loanGives: 3,             // added to the empty meter
     loanCosts: 1,             // Money lost after every later round
+    lastLoanRound: 4,         // no loans offered after this round's bell
+    recover: 2,               // what sitting out gives back to each empty meter
+    hoursBack: 1,             // Time everyone gets as each new round starts
+    newNeeds: [3, 4, 5, 6],   // rounds that bring a new "need someone" task
     lifeRounds: [2, 4],
     rushRounds: [2, 5],       // "Reach ... on time" costs 1 more Time
     policyAfter: 3,
     lateTime: 2,              // Time lost by anyone who joins after the start
     score: { task: 1, togetherExtra: 1, lowest: 2 },
-    typical: { tanya: 16, shantha: 16, kavya: 17, manju: 17 }   // a typical day, from simulation
+    typical: { tanya: 22, shantha: 20, kavya: 23, manju: 20 }   // a typical day, from simulation
   },
   order: ["tanya", "shantha", "kavya", "manju"],
   meters: { t: "Time", m: "Money", e: "Energy", s: "Safety" },
@@ -70,15 +74,22 @@ const DATA = {
     water:   { name: "Fetch water", at: "Home" },
     rent:    { name: "Pay the rent", at: "Home" },
     family:  { name: "Call family back home", at: "Home" },
-    rest:    { name: "Rest for 7 hours", at: "Home" },
-    safe:    { name: "Get home safely after dark", at: "Home" },
+    rest:    { name: "Rest for 7 hours", at: "Home", again: "Rest again" },
+    safe:    { name: "Get home safely after dark", at: "Home", from: 5 },
     dayoff:  { name: "Take a day off", at: "Home" },
     reach:   { name: "Reach work on time", rush: true },
-    shift:   { name: "Work a shift" },
+    shift:   { name: "Work a shift", again: "Work another shift" },
     doctor:  { name: "See a doctor", at: "Clinic" },
     papers:  { name: "Get a document", at: "Ward Office" },
     pothole: { name: "Report a pothole or broken streetlight", at: "Ward Office", online: true },
     skill:   { name: "Learn a new skill", at: "College" }
+  },
+  // One of these turns up for each player in the newNeeds rounds
+  extras: {
+    x_manju_0: { name: "Get medicine delivered", with: "manju" }, x_manju_1: { name: "Send a parcel across town", with: "manju" }, x_manju_2: { name: "Fetch the phone you left behind", with: "manju" }, x_manju_3: { name: "Get dinner brought home", with: "manju" },
+    x_shantha_0: { name: "Cook for guests tonight", with: "shantha" }, x_shantha_1: { name: "Have someone sit with a sick relative", with: "shantha" }, x_shantha_2: { name: "Get the place ready for an inspection", with: "shantha" }, x_shantha_3: { name: "Clear up after a flooded kitchen", with: "shantha" },
+    x_kavya_0: { name: "Sort out a failed online payment", with: "kavya" }, x_kavya_1: { name: "Fill in an insurance claim", with: "kavya" }, x_kavya_2: { name: "Upload a document that keeps failing", with: "kavya" }, x_kavya_3: { name: "Book a government appointment online", with: "kavya" },
+    x_tanya_0: { name: "Get a CV looked over", with: "tanya" }, x_tanya_1: { name: "Have someone make a call for you", with: "tanya" }, x_tanya_2: { name: "Get a blocked account reopened", with: "tanya" }, x_tanya_3: { name: "Get a contract explained", with: "tanya" }
   },
   stations: ["Home", "Tech Park", "College", "Market", "Ward Office", "Clinic"],
   // What each task costs each persona. "or" is another way to pay.
@@ -97,7 +108,7 @@ const DATA = {
     },
     kavya: {
       water: { pay: { t: 1 } }, reach: { name: "Reach college on time", at: "College", pay: { t: 1 }, note: "bus" }, rent: { pay: { m: 1 }, note: "family share" },
-      shift: { at: "Market", pay: { t: 2 }, get: { m: 1 }, note: "the café" }, doctor: { pay: { t: 2 } }, family: { pay: {}, note: "lives with them" },
+      shift: { at: "Market", pay: { t: 1, e: 2 }, get: { m: 2 }, note: "the café" }, doctor: { pay: { t: 2 } }, family: { pay: {}, note: "lives with them" },
       rest: { pay: { t: 1 }, get: { e: 3 } }, papers: { pay: { t: 2 } }, safe: { pay: { s: 2 }, or: { m: 2 }, note: "or pay for an auto" },
       skill: { pay: { t: 1 } }, pothole: { pay: { t: 1 } }, dayoff: { pay: { s: 1 }, get: { t: 2, e: 2 }, note: "attendance" }
     },
@@ -124,16 +135,16 @@ const DATA = {
     { n: "Same road dug up again", x: "Third time this year.", tanya: [{ t: -1 }], shantha: [{ t: -1 }], kavya: [{ t: -1 }], manju: [{ s: -1, e: -1 }] },
     { n: "New Metro line opens", x: "A new stretch opens to the public.", tanya: [{}, "drives"], shantha: [{ t: 1 }], kavya: [{ t: 2 }], manju: [{}] },
     { n: "Festival rush", x: "Dasara week: orders, bonuses and packed buses.", tanya: [{ m: -2, t: 1 }], shantha: [{ m: 1, e: -2 }, "festival cleaning, bonus"], kavya: [{ t: 1 }, "holidays"], manju: [{ m: 2, e: -2 }] },
-    { n: "Election announced", x: "Ward elections are called. Hold a policy vote now.", election: true }
+    { n: "Election announced", x: "Ward elections are called, so the whole room votes on one change for the city next.", election: true }
   ],
   // o = choices. ask = needs another player: who, what you pay them, what it costs them, what you get, how many must agree.
   life: {
     tanya: [
       { n: "Just one quick call", x: "At 9:45 pm. It is never quick.", o: [{ d: { e: -1, t: -1 } }] },
       { n: "Meets expectations", x: "Review season. Growth is slow with so many layers above you.", o: [{ d: { s: -1 } }] },
-      { n: "Daycare closes at 7", x: "The release is running late.", o: [{ l: "Pick her up yourself", d: { t: -2 } }], ask: { who: ["shantha"], l: "Ask a Shantha to pick up your daughter", price: 2 } },
+      { n: "Daycare closes at 7", x: "The release is running late.", o: [{ l: "Pick her up yourself", d: { t: -2 } }], ask: { who: ["shantha"], l: "Ask a Shantha to pick up your daughter", price: 2, helper: { t: -1 } } },
       { n: "Parents unwell in Pune", x: "You book a flight for the weekend.", o: [{ d: { m: -2, t: -2 } }] },
-      { n: "Cook quits", x: "Nobody to cook this week.", o: [{ l: "Cook it yourself", d: { t: -2 } }], ask: { who: ["shantha"], l: "Hire a Shantha", price: 2 } },
+      { n: "Cook quits", x: "Nobody to cook this week.", o: [{ l: "Cook it yourself", d: { t: -2 } }], ask: { who: ["shantha"], l: "Hire a Shantha", price: 2, helper: { e: -2 } } },
       { n: "Recruiter DM", x: "A bigger role, but you would start over.", o: [{ l: "Ignore it", d: {} }, { l: "Interview", d: { s: 1, m: 1, e: -2 } }] },
       { n: "Rain surge, again", x: "You barely notice.", o: [{ d: { m: -1 } }] },
       { n: "Reorg rumours", x: "Mid-level roles are being cut.", o: [{ d: { s: -1, e: -1 } }] }
@@ -174,14 +185,14 @@ const DATA = {
     { n: "Gig workers' welfare fund", who: "A small levy on platform payouts", tanya: { m: -1 }, manju: { s: 2, m: 1 } },
     { n: "Contracts and a weekly day off for domestic workers", who: "Employers", tanya: { m: -1 }, shantha: { m: 2, s: 1 } },
     { n: "Cap rental deposits at two months", who: "Landlords", shantha: { m: 1 }, manju: { m: 1 } },
-    { n: "Feeder buses to every Metro station", who: "City budget", shantha: { t: 1 }, kavya: { t: 1 } },
+    { n: "Feeder buses to every Metro station", who: "City budget", shantha: { t: 1 }, kavya: { t: 1 }, lasts: { reach: { t: -1 } }, says: "From now on, getting to work or college costs 1 less Time." },
     { n: "Cheaper Metro for students and low-wage workers", who: "State budget", shantha: { m: 1 }, kavya: { m: 2 } },
     { n: "Desilt the stormwater drains", who: "City budget (other works wait)", tanya: { s: 1 }, shantha: { s: 1 }, kavya: { s: 1 }, manju: { s: 1 } },
-    { n: "Streetlights and night buses", who: "City budget", shantha: { s: 2 }, kavya: { s: 2 }, manju: { s: 1 } },
+    { n: "Streetlights and night buses", who: "City budget", shantha: { s: 2 }, kavya: { s: 2 }, manju: { s: 1 }, lasts: { safe: { s: -1 } }, says: "From now on, getting home after dark costs 1 less Safety." },
     { n: "Ward creches open till 8 pm", who: "City budget and employers", tanya: { t: 2 }, shantha: { t: 2 } },
     { n: "Free parks and libraries, open late", who: "City budget", shantha: { e: 1 }, kavya: { e: 1 }, manju: { e: 1 } },
     { n: "AI reskilling fund", who: "A levy on large IT firms", tanya: { s: 1 }, kavya: { s: 1 } },
-    { n: "Cap water-tanker prices", who: "Tanker operators", shantha: { m: 1, t: 1 }, kavya: { m: 1 }, manju: { m: 1 } }
+    { n: "Cap water-tanker prices", who: "Tanker operators", shantha: { m: 1, t: 1 }, kavya: { m: 1 }, manju: { m: 1 }, lasts: { water: { t: -1, m: -1 } }, says: "From now on, fetching water costs less." }
   ]
 };
 if (typeof module !== "undefined") module.exports = DATA;
