@@ -60,4 +60,16 @@ for(let n=4;n<=8;n++){const a={},yes=[0,0];for(let g=0;g<25;g++){const[S,ev]=gam
     go({a:{between:"next",news:"go",act:"bell"}[S.phase]},"h");}}
   console.log("sat through a life round",sat,"late loans",late,"couldn't help",cant);assert(sat&&late&&cant);
 }
+{ // third playtest: either laptop button settles "Laptop crash"
+  let hit=0;for(let seed=1;seed<400&&hit<6;seed++){const ev=[];let i=0,S;const go=(a,by)=>{ev.push({...a,by,u:"y"+i++,at:1});return S=E.replay(ev)};go({a:"create",seed},"h");for(const[k,id]of[["tanya","T"],["shantha","S"],["kavya","K"],["manju","M"]])go({a:"join",name:id,persona:k},id);for(const a of["next","go","bell","next","go"])go({a},"h");
+    const c=E.lifeCard(S.players.K);if(!c||!c.ask||!c.ask.laptop)continue;const kind=hit++%2?"laptop":"life",m=JSON.stringify(S.players.K.m);go({a:"ask",kind,to:"T"},"K");go({a:"answer",id:Object.keys(S.asks).pop(),yes:true},"T");assert(S.players.K.life.done,kind);assert(S.players.K.laptop,kind);assert.equal(JSON.stringify(S.players.K.m),m);assert.equal(E.blocked(S,S.players.K),"");}
+  assert(hit>=2);
+}
+{ // a balanced cast, and requests nobody closes
+  const ev=[];let i=0,S;const go=(a,by)=>{ev.push({...a,by,u:"z"+i++,at:1});return S=E.replay(ev)},per=()=>S.order.map(x=>S.players[x].persona).join();
+  go({a:"create",seed:3},"h");go({a:"join",name:"A"},"a");go({a:"persona",persona:"manju"},"a");assert.equal(S.players.a.persona,"manju","the first one in can choose freely");for(const x of["b","c","d"])go({a:"join",name:x},x);assert.equal(new Set(per().split(",")).size,4);
+  go({a:"persona",persona:"tanya"},"a");assert.equal(S.players.a.persona,"manju","can't take someone's place");go({a:"leave"},"b");go({a:"persona",persona:"tanya"},"a");assert.equal(S.players.a.persona,"tanya","an empty place is free to take");go({a:"join",name:"E",persona:"shantha"},"e");assert.equal(E.alive(S).filter(p=>p.persona==="shantha").length,2);go({a:"persona",persona:"manju"},"e");assert.equal(new Set(E.alive(S).map(p=>p.persona)).size,4,"doubles can move to the empty place");
+  go({a:"next"},"h");go({a:"go"},"h");go({a:"ask",kind:"square",sq:"household",to:"c",price:0},"e");const id=Object.keys(S.asks)[0];go({a:"expire",id},"c");assert.equal(S.asks[id].status,"open","only the host");go({a:"expire",id},"h");assert.equal(S.asks[id].status,"gone");
+  ev.length=0;go({a:"create",seed:3},"h");for(const[x,k]of[["a","tanya"],["b","tanya"],["c","shantha"],["d","kavya"]])go({a:"join",name:x,persona:k},x);let n=0;while(S.phase!=="end"&&n++<60)go({a:S.phase==="vote"?(S.vote.win===undefined?"count":"close"):{lobby:"next",between:"next",news:"go",act:"bell"}[S.phase]},"h");const was=per().split(",");go({a:"again",seed:4},"h");assert.equal(new Set(per().split(",")).size,4,"play again evens out the cast");assert(per().split(",").every((k,i)=>k!==was[i]),"and everyone is someone new");
+}
 console.log("ok");

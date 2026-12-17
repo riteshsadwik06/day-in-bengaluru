@@ -3,8 +3,8 @@
 // Meters are written t (Time), m (Money), e (Energy), s (Safety).
 const DATA = {
   rules: {
-    version: "v5 test",
-    build: 11,                // raise this and every ?v= in index.html together
+    version: "v6 test",
+    build: 12,                // raise this and every ?v= in index.html together
     rounds: 6,
     actionsPerRound: 3,
     minutesPerRound: 6,
@@ -21,7 +21,7 @@ const DATA = {
     rushRounds: [2, 5],       // "Reach ... on time" costs 1 more Time
     policyAfter: 3,
     secondVoteRound: 5,       // the "Election announced" card always comes here
-    lateTime: 2,              // Time lost by anyone who joins after the start
+    lateTime: 2,              // Time lost by anyone who joins after the start, but never below 1
     score: { task: 1, togetherExtra: 1, lowest: 2 },
     typical: { tanya: 19, shantha: 17, kavya: 20, manju: 17 }   // a rough typical day. The gaps between the four come from simulation, the level from nine AI test games. Replace with real averages
   },
@@ -165,7 +165,7 @@ const DATA = {
     ],
     kavya: [
       { n: "Referred by?", x: "The internship form asks who referred you.", o: [{ l: "Leave it blank", d: { s: -1 } }], ask: { who: ["tanya"], l: "Ask a Tanya to refer you", get: { s: 1 } } },
-      { n: "Laptop crash", x: "Assignment due at midnight; the family laptop won't start.", o: [{ l: "Use a cyber café", d: { t: -2, m: -1 } }], ask: { who: ["tanya"], l: "Borrow a Tanya's laptop" } },
+      { n: "Laptop crash", x: "Assignment due at midnight; the family laptop won't start.", o: [{ l: "Use a cyber café", d: { t: -2, m: -1 } }], ask: { who: ["tanya"], l: "Borrow a Tanya's laptop", laptop: true } },
       { n: "Exam fee due", x: "The fee is due this week.", o: [{ l: "Pay it", d: { m: -2 } }], ask: { who: ["tanya", "shantha", "kavya", "manju"], l: "Ask someone to chip in half", helper: { m: -1 }, get: { m: -1 } } },
       { n: "Dark road home", x: "The last stretch has no working streetlight.", o: [{ l: "Walk it", d: { s: -1 } }, { l: "Take an auto", d: { m: -1 } }] },
       { n: "Extra posts for the café", x: "Three more posts this week.", o: [{ d: { m: 2, t: -1 } }] },
