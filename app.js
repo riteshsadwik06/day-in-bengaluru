@@ -21,7 +21,7 @@
     if (S.started && (!old || old.started !== S.started)) startedHere = old && old.made ? Date.now() : Math.min(Date.now(), S.started);   // count down from when this screen heard, not from another phone's clock
     if (p && claims !== null && (p.claims || 0) > claims) setTimeout(() => toast(["Your seat was just opened on another phone."]), 0);
     claims = p ? p.claims || 0 : null;
-    if (p && old && mode !== "host") {
+    if (p && old && mode === "player" || p && old && mode === "solo") {
       const say = [], quiet = new Set([ui.quiet]);
       for (const x of Object.values(S.asks)) { const was = old.asks[x.id]; if (x.from !== me || (was && was.status === x.status) || x.status === "open") continue; const q = S.players[x.to];
         if (x.status === "no") say.push(`${who(q)} said no.`);
@@ -50,11 +50,11 @@
     try { let c; do c = newCode(); while (await NET.exists(c)); code = c; hostId = NET.uid(); store.set("dib-host-" + c, hostId); S = null; mode = "host"; net = NET.live(c, onLog, onStatus); await net.send({ a: "create", seed: Math.floor(Math.random() * 1e9), by: hostId }); location.hash = c + "-host"; }
     catch { mode = "home"; msg = "Couldn't reach the game database. Check the connection and try again."; draw(); }
   }
-  async function openRoom(c, asHost) {
+  async function openRoom(c, asHost, watch) {
     code = c.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4); msg = "";
     try { if (!await NET.exists(code)) { msg = `There's no game with the code ${code}.`; mode = "home"; return draw(); } } catch { msg = "Couldn't reach the game. Check your signal and try again."; mode = "home"; return draw(); }
     hostId = store.get("dib-host-" + code); me = store.get("dib-me-" + code); if (!me) { me = NET.uid(); store.set("dib-me-" + code, me); }
-    mode = asHost && hostId ? "host" : "player"; if (net) net.stop(); lastLog = 0; S = null; claims = null; ui = {}; net = NET.live(code, onLog, onStatus); if (mode === "player" && location.hash !== "#" + code) location.hash = code; draw();
+    mode = watch ? "watch" : asHost && hostId ? "host" : "player"; if (net) net.stop(); lastLog = 0; S = null; claims = null; ui = {}; net = NET.live(code, onLog, onStatus); if (mode === "player" && location.hash !== "#" + code) location.hash = code; draw();
   }
 
   /* pieces */
@@ -79,7 +79,7 @@
   function phone() {
     const p = S && S.players[me];
     if (!S || !S.made) return `<main class="plain"><h1>Finding the game</h1><p>One moment.</p></main>`;
-    if (!p || p.gone) return `<main class="plain"><h1>Join the game</h1><p>Game code ${esc(code)}. ${S.round ? "The day has already started, so you begin 2 Time behind." : "You'll be given one of four people to be."}</p><form id="join"><label for="name">Your name</label><input id="name" maxlength="18" autocomplete="off" value="${esc(ui.name || store.get("dib-name") || "")}" required><button class="main">${p ? "Come back in" : "Join"}</button></form>${seats()}<p class="leave">${btn(ui.boss ? "Tap again to host from here" : "Running the game? Host from here", { a: "boss" })}</p></main>`;
+    if (!p || p.gone) return `<main class="plain"><h1>Join the game</h1><p>Game code ${esc(code)}. ${S.round ? "The day has already started, so you begin 2 Time behind." : "You'll be given one of four people to be."}</p><form id="join"><label for="name">Your name</label><input id="name" maxlength="18" autocomplete="off" value="${esc(ui.name || store.get("dib-name") || "")}" required><button class="main">${p ? "Come back in" : "Join"}</button></form>${seats()}<p class="leave">${btn(ui.boss ? "Tap again to host from here" : "Running the game? Host from here", { a: "boss" })}${btn("Just show me the big screen", { a: "watch" })}</p></main>`;
     const c = P[p.persona], why = ENGINE.blocked(S, p), solo = mode === "solo";
     let body = "";
     if (S.phase === "lobby") body = intro(p, c, solo);
@@ -225,13 +225,37 @@
     if (!S || !S.made) return `<main class="plain"><h1>Opening the game</h1></main>`;
     if (mode === "host" && S.host !== hostId) return `<main class="plain"><h1>Hosting has moved</h1><p>Game ${code} is now being run from another screen. You can close this one.</p>${btn("Host from here again", { a: "boss" })}</main>`;
     const L = ENGINE.alive(S), tot = L.reduce((n, p) => n + Object.keys(p.done).length, 0); let b = "";
-    if (S.phase === "lobby") { const url = location.href.split("#")[0] + "#" + code; b = `<div class="lobby">${mode === "host" ? `<div class="qr">${qr(url)}<p>Scan to join, or go to<br><b>${esc(url.replace(/^https?:\/\//, "").split("#")[0])}</b><br>and type</p><strong class="code">${code}</strong></div>` : ""}<div class="roster"><h2>${L.length} ${L.length === 1 ? "person" : "people"} in the city</h2>${DATA.order.map(k => `<div style="--p:${P[k].colour}"><h3>${P[k].name}</h3><p>${L.filter(p => p.persona === k).map(p => `<span>${esc(p.name)}${mode === "host" ? btn("Remove", { h: "remove", who: p.id }, "x") : ""}</span>`).join("") || "Nobody yet"}</p></div>`).join("")}<p class="note">Works best with 4 or 8 players, so everyone's help is equally easy to find.</p></div></div>`; }
+    if (S.phase === "lobby") { const url = location.href.split("#")[0] + "#" + code; b = `<div class="lobby">${mode !== "solo" ? `<div class="qr">${qr(url)}<p>Scan to join, or go to<br><b>${esc(url.replace(/^https?:\/\//, "").split("#")[0])}</b><br>and type</p><strong class="code">${code}</strong></div>` : ""}<div class="roster"><h2>${L.length} ${L.length === 1 ? "person" : "people"} in the city</h2>${DATA.order.map(k => `<div style="--p:${P[k].colour}"><h3>${P[k].name}</h3><p>${L.filter(p => p.persona === k).map(p => `<span>${esc(p.name)}${mode === "host" ? btn("Remove", { h: "remove", who: p.id }, "x") : ""}</span>`).join("") || "Nobody yet"}</p></div>`).join("")}<p class="note">Works best with 4 or 8 players, so everyone's help is equally easy to find.</p></div></div>`; }
     if (S.phase === "news") b = cityCard(true);
     if (S.phase === "between") b = meanwhile();
-    if (S.phase === "act") { const left = L.filter(canAct).length, sit = L.filter(p => p.sit).length; b = `<div class="center"><div class="clock huge">${clock()}</div><p class="lead">The room has done ${tot} task${tot === 1 ? "" : "s"} so far.</p>${bar(tot / L.length / 20)}<p>${left ? `${left} ${left === 1 ? "person still has" : "people still have"} something to do.` : "Nobody can do anything more. The bell is about to ring."}${sit ? ` ${sit} sitting out.` : ""}${R.rushRounds.includes(S.round) ? " It's rush hour: reaching work costs 1 more Time, except for Manju." : ""}</p></div>`; }
+    if (S.phase === "act") b = board(L);
     if (S.phase === "vote") b = voteCards(true);
     if (S.phase === "end") b = SLIDES[Math.min(S.slide || 0, SLIDES.length - 1)]();
-    return `<div class="bigscreen"><header class="strip"><h1>A Day in Bengaluru</h1><span>${mode === "host" && S.phase !== "lobby" && S.phase !== "end" ? `<b class="joincode">Join with ${code}</b> ` : ""}${S.phase === "end" ? "The day is over" : S.round ? `Round ${S.round} of ${R.rounds}: ${when()}` : "Before 6 am"}</span></header><main>${b}</main></div>`;
+    return `<div class="bigscreen"><header class="strip"><h1>A Day in Bengaluru</h1><span>${mode !== "solo" && S.phase !== "lobby" && S.phase !== "end" ? `<b class="joincode">Join with ${code}</b> ` : ""}${S.phase === "end" ? "The day is over" : S.round ? `Round ${S.round} of ${R.rounds}: ${when()}` : "Before 6 am"}</span></header><main>${b}</main></div>`;
+  }
+  // the live board: everything the room can see while a round is on. No scores or meter numbers until the end.
+  function feedLine(f) {
+    const p = S.players[f.p], q = S.players[f.q], n = x => `<b>${esc(x.name)}</b>`;
+    if (f.k === "task") return `${TALES.solo[f.sq][p.persona][3]} <small>${esc(p.name)}</small>`;
+    if (f.k === "again") return `${P[p.persona].name} ${f.sq === "shift" ? "worked yet another shift." : "stopped to rest again."} <small>${esc(p.name)}</small>`;
+    if (f.k === "deal") return `${n(p)} got help from ${n(q)}: ${SQ[f.sq].name.toLowerCase()}, ${f.price ? `for ${f.price} Money` : "for nothing"}.`;
+    if (f.k === "swap") return `${n(p)} and ${n(q)} swapped tips.`;
+    if (f.k === "life") return `${n(q)} helped ${n(p)} out of a bad moment${f.price ? ` for ${f.price} Money` : ""}.`;
+    if (f.k === "laptop") return `${n(q)} lent ${n(p)} a laptop.`;
+    if (f.k === "gift") return `${n(p)} gave ${n(q)} 1 ${M[f.m]}.`;
+    if (f.k === "cancel") return p === q ? `${n(p)} called on the worker network.` : `${n(p)} got ${n(q)} out of trouble.`;
+    if (f.k === "loan") return `${n(p)} took a loan on the app.`;
+    return "Somebody asked for help and was told no.";
+  }
+  function board(L) {
+    const face = p => p.persona, want = {}; for (const p of L) if (!p.sit && p.acts < R.actionsPerRound) for (const q of openTasks(p)) if (SQ[q].with && SQ[q].with !== p.persona) (want[SQ[q].with] = want[SQ[q].with] || new Set()).add(p.name);
+    const state = p => { const w = ENGINE.busy(S, p), z = K.filter(k => p.m[k] === 0); return p.sit ? "Missing this round" : p.life && !p.life.done ? "Dealing with something" : w ? `Waiting for ${esc(S.players[w.to].name)}` : p.acts >= R.actionsPerRound ? "Finished" : !canAct(p) ? "Nothing left to do" : z.length ? `Out of ${list(z.map(k => M[k]))}` : "Choosing"; };
+    const c = DATA.city[S.city], feed = S.feed.slice(-8).reverse(), small = L.length > 12;
+    const now = `<section class="now"><div class="clock">${clock()}</div><p class="today"><b>${c.n}.</b> ${c.x}</p>${S.laws.map(l => `<p class="law">${l.says}</p>`).join("")}${R.rushRounds.includes(S.round) ? `<p class="law">Rush hour: getting to work costs 1 more Time.</p>` : ""}</section>`,
+      people = `<section class="who"><h2>Who's doing what</h2><ul class="${small ? "small" : ""}">${L.map(p => `<li style="--p:${P[p.persona].colour}" class="${p.sit ? "away" : ""}">${small ? "" : STORYUI.face(face(p), 48)}<span><b>${esc(p.name)}</b><small>${P[p.persona].name}</small></span><span class="st">${state(p)}<i class="acts">${[0, 1, 2].slice(0, R.actionsPerRound).map(i => `<u class="${i < p.acts ? "f" : ""}"></u>`).join("")}</i></span></li>`).join("")}</ul></section>`,
+      news = `<section class="feed"><h2>Just happened</h2><ul>${feed.map(f => `<li class="${f.k}">${feedLine(f)}</li>`).join("") || "<li>Nothing yet. Somebody has to go first.</li>"}</ul></section>`,
+      wanted = `<section class="want"><h2>People are looking for</h2>${DATA.order.filter(k => want[k]).map(k => { const here = L.filter(p => p.persona === k), n = [...want[k]]; return `<p style="--p:${P[k].colour}"><b>${here.length ? list(here.map(p => esc(p.name))) : "A " + P[k].name}</b> <span>${P[k].helps.verb.toLowerCase()}, wanted by ${n.length > 4 ? n.length + " people" : list(n.map(esc))}</span></p>`; }).join("") || "<p>Nobody right now.</p>"}</section>`;
+    return `<div class="board"><div>${now}${wanted}</div><div class="two-up">${people}${news}</div></div>`;
   }
   const bar = f => `<div class="bar"><i style="width:${Math.round(f * 100)}%"></i></div>`;
   const qr = t => { const q = qrcode(0, "M"); q.addData(t); q.make(); return q.createSvgTag({ cellSize: 6, margin: 12, scalable: true }); };
@@ -261,7 +285,7 @@
     const A = [...a.childNodes], B = [...b.childNodes]; B.forEach((n, i) => A[i] ? morph(A[i], n) : a.append(n)); A.slice(B.length).forEach(n => n.remove());
   }
   function draw() {
-    let h = mode === "home" ? home() : mode === "story" ? STORYUI.screen(tale)  : mode === "host" ? big() + (S && S.made && S.host === hostId ? controls() : "") : phone();
+    let h = mode === "home" ? home() : mode === "story" ? STORYUI.screen(tale)  : mode === "watch" ? big() : mode === "host" ? big() + (S && S.made && S.host === hostId ? controls() : "") : phone();
     if (mode === "solo" && S) h = `<div class="tabs">${btn("Your phone", { a: "view", v: "phone" }, view === "phone" ? "on" : "")}${btn("The room's big screen", { a: "view", v: "big" }, view === "big" ? "on" : "")}${btn("Leave", { a: "leave" })}</div>` + (view === "phone" ? phone() : big()) + controls();
     h = `<div>${msg || !online ? `<p class="banner" role="status">${msg || "Reconnecting. Your moves are safe."}</p>` : ""}</div>` + h;
     const t = document.createElement("template"); t.innerHTML = h;
@@ -291,6 +315,7 @@
       case "asksend": { const a = ui.ask; ui.ask = null; return send({ a: "ask", kind: a.kind, to: a.to, ...(a.sq && { sq: a.sq, price: +(d.price || 0), k: d.k || lowest(p) }) }); }
       case "answer": { if (Date.now() - (ui.seenAt || 0) < 600) return; const k = ui.k || lowest(p); ui.k = null; return send({ a: "answer", id: d.id, yes: !!d.yes, k }); }
       case "seat": if (ui.seat !== d.to) { ui.seat = d.to; return draw(); } me = d.to; store.set("dib-me-" + code, me); ui = {}; lastLog = 0; claims = (S.players[me].claims || 0) + 1; return send({ a: "claim" });
+      case "watch": history.replaceState(null, "", "#" + code + "-watch"); scrollTo(0, 0); return openRoom(code, false, true);
       case "boss": if (mode === "player" && !ui.boss) { ui.boss = true; setTimeout(() => { if (ui.boss) { ui.boss = false; draw(); } }, 5000); return draw(); }
         hostId = hostId || NET.uid(); store.set("dib-host-" + code, hostId); mode = "host"; ui = {}; history.replaceState(null, "", "#" + code + "-host"); scrollTo(0, 0); return host({ a: "takehost" });
       case "leaveroom": if (!ui.leave) { ui.leave = true; setTimeout(() => { if (ui.leave) { ui.leave = false; draw(); } }, 4000); return draw(); } ui = {}; return send({ a: "leave" });
@@ -312,7 +337,7 @@
   }, 1000);
   let late = 0;
   setInterval(() => document.querySelectorAll(".clock").forEach(c => { const t = clock(); if (c.textContent !== t) c.textContent = t; }), 500);
-  const route = () => { const m = location.hash.match(/^#([A-Za-z]{4})(-host)?$/); if (m && NET.ready() && !(m[1].toUpperCase() === code && mode !== "home")) openRoom(m[1], !!m[2]); else if (mode === "home") draw(); };
+  const route = () => { const m = location.hash.match(/^#([A-Za-z]{4})(-host|-watch)?$/); if (m && NET.ready() && !(m[1].toUpperCase() === code && mode !== "home")) openRoom(m[1], m[2] === "-host", m[2] === "-watch"); else if (mode === "home") draw(); };
   addEventListener("hashchange", route);
   if (!location.hash) try { const t = JSON.parse(sessionStorage.getItem("dib-tale")); if (t && t.beat) { tale = t; mode = "story"; } } catch {}
   if (mode === "story") draw(); else route();

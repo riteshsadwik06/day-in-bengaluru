@@ -96,3 +96,14 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
 .prices{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.prices button{min-width:52px;font-size:19px;padding:9px 12px}
 .leave{text-align:center;margin-top:36px}.leave button{border-color:transparent;background:none;color:var(--soft);text-decoration:underline;font-weight:500}.seats{margin-top:36px;border-top:1px solid var(--line);padding-top:24px}
 .people{flex-basis:100%;max-width:720px;margin:0 auto;max-height:52vh;overflow:auto}.people li{display:flex;align-items:center;padding:5px 0}.people li span{flex:1}.joincode{margin-right:14px}
+/* live board */
+.bigscreen main:has(.board){max-width:none;padding-top:24px;padding-bottom:0}.board{display:grid;gap:24px 40px;grid-template-columns:minmax(0,1fr);--t:clamp(16px,1.3vw,30px);font-size:var(--t)}.board section{margin-bottom:24px}.bigscreen .board h2{font-size:1.4em;margin-bottom:.45em}.board small{font-size:.82em}
+.now .clock{font:400 clamp(60px,9vw,190px)/1 var(--head);font-variant-numeric:tabular-nums}.today{margin:.5em 0 0}.law{background:#ffd43b;color:#16171b;border-radius:6px;padding:.4em .7em;font-weight:600}
+.who ul{display:grid;gap:.5em;grid-template-columns:repeat(auto-fill,minmax(min(100%,13.5em),1fr))}.who li{display:flex;align-items:center;gap:.6em;background:var(--pane);border-radius:8px;padding:.45em .7em;border-left:8px solid var(--p)}.who .face{width:2.6em;height:2.6em}.who li>span:first-of-type{flex:1}.who b{display:block;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.who small{display:block;line-height:1.3}.st{text-align:right;font-size:.85em;line-height:1.25;max-width:9em}.who .away{opacity:.55}.who ul.small{grid-template-columns:repeat(auto-fill,minmax(min(100%,11em),1fr))}
+.acts{display:flex;gap:4px;justify-content:flex-end;margin-top:.35em}.acts u{width:1.3em;height:.45em;border-radius:2px;background:light-dark(#cfcfca,#454852)}.acts .f{background:var(--p)}
+.feed li{line-height:1.35;padding:.45em 0;border-top:1px solid var(--line)}.feed li:first-child{border:0;font-size:1.3em;padding-top:0}.feed .no{color:var(--soft)}
+.want p{margin:.5em 0;padding-left:.7em;border-left:8px solid var(--p,var(--line));line-height:1.35}.want b{margin-right:4px}
+@media(min-width:900px){.board{grid-template-columns:minmax(0,4fr) minmax(0,8fr)}}
+@media(min-width:1500px){.board{grid-template-columns:minmax(0,4fr) minmax(0,9fr)}.two-up{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;align-items:start}}
+/* phone on its side */
+@media(max-height:480px){.top{position:static}.scene svg{height:120px}.lookup svg{width:48px}.sheet{max-height:94vh}.ctrl{padding-block:6px}.sayit{display:none}}

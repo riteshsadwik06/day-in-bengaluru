@@ -8,6 +8,8 @@
 
 The big screen carries the news, the four lives side by side and a question to talk about. Phones hold your own numbers and confirm deals. The bell rings by itself. The facilitator reads the news aloud, presses the button at the bottom and lets people talk.
 
+During a round the big screen is a live board: the clock, who is doing what, who is looking for help and what just happened. It never shows scores or anyone's numbers until the end. To show it on a second screen, open the game there, type the code and choose "Just show me the big screen".
+
 ## If something goes wrong
 
 - **Someone changes phone or loses their place:** open the link, type the code and tap their name under "Already playing?".

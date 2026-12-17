@@ -7,7 +7,7 @@ const ENGINE = (DATA => {
   const sum = (a, b) => { const o = { ...a }; for (const k in b) o[k] = (o[k] || 0) + b[k]; return o; };
   const clone = o => JSON.parse(JSON.stringify(o));
 
-  function fresh() { return { made: false, phase: "lobby", round: 0, players: {}, order: [], asks: {}, city: null, cityLog: [], vote: null, votes: [], lifeAt: {}, trades: [], undo: {}, n: 0, skipped: [], laws: [], gifts: [] }; }
+  function fresh() { return { made: false, phase: "lobby", round: 0, players: {}, order: [], asks: {}, city: null, cityLog: [], vote: null, votes: [], lifeAt: {}, trades: [], undo: {}, n: 0, skipped: [], laws: [], gifts: [], feed: [] }; }
   // change a player's meters, remembering why
   function change(S, p, d, why) {
     const real = {};
@@ -92,7 +92,7 @@ const ENGINE = (DATA => {
     },
     dry(S, a) { // loan or sit out
       const p = S.players[a.by]; if (!p || !p.dry || !["between", "news"].includes(S.phase)) return;
-      if (a.loan && S.round <= R.lastLoanRound && p.loan === null && p.m[a.k] === 0 && p.dry.includes(a.k)) { p.loan = { round: S.round, k: a.k }; change(S, p, { [a.k]: R.loanGives }, "Loan-app advance"); p.dry = p.dry.filter(k => k !== a.k); if (!p.dry.length) p.dry = null; else p.mustSit = true; }
+      if (a.loan && S.round <= R.lastLoanRound && p.loan === null && p.m[a.k] === 0 && p.dry.includes(a.k)) { p.loan = { round: S.round, k: a.k }; S.feed.push({ k: "loan", p: p.id, m: a.k, r: S.round }); change(S, p, { [a.k]: R.loanGives }, "Loan-app advance"); p.dry = p.dry.filter(k => k !== a.k); if (!p.dry.length) p.dry = null; else p.mustSit = true; }
       else if (!a.loan) p.mustSit = true;
       if (p.mustSit) p.dry = null;
     },
@@ -109,12 +109,12 @@ const ENGINE = (DATA => {
     tick(S, a) {
       const p = S.players[a.by]; const q = DATA.squares[a.sq]; if (!p || blocked(S, p) || !q || q.with || (p.done[a.sq] && (!q.again || p.done[a.sq].last === S.round))) return;
       const c = cost(S, p, a.sq), pay = a.or && c.or ? c.or : c.pay; if (c.later || !can(p, pay)) return;
-      const was = snap(p); change(S, p, neg(pay), c.name); if (Object.keys(c.get).length) change(S, p, c.get, c.name); if (p.done[a.sq]) p.done[a.sq].last = S.round; else p.done[a.sq] = { round: S.round, last: S.round }; p.acts++; S.undo[p.id] = was;
+      const was = snap(p); change(S, p, neg(pay), c.name); if (Object.keys(c.get).length) change(S, p, c.get, c.name); if (p.done[a.sq]) p.done[a.sq].last = S.round; else p.done[a.sq] = { round: S.round, last: S.round }; S.feed.push({ k: p.done[a.sq].round === S.round ? "task" : "again", p: p.id, sq: a.sq, r: S.round }); p.acts++; S.undo[p.id] = was;
     },
     convert(S, a) { const p = S.players[a.by], c = p && P[p.persona].convert; if (!c || S.phase !== "act" || !can(p, c.pay)) return; const was = snap(p); change(S, p, sum(neg(c.pay), c.get), c.label); p.bought = (p.bought || 0) + 1; S.undo[p.id] = was; },
-    undo(S, a) { const u = S.undo[a.by]; if (u && S.phase === "act") { const p = S.players[a.by]; Object.keys(p).forEach(k => { if (!(k in u)) delete p[k]; }); Object.assign(p, clone(u)); delete S.undo[a.by]; } },
+    undo(S, a) { const u = S.undo[a.by]; if (u && S.phase === "act") { const p = S.players[a.by], was = p.acts; Object.keys(p).forEach(k => { if (!(k in u)) delete p[k]; }); Object.assign(p, clone(u)); if (p.acts < was) { const i = S.feed.map(f => f.p === p.id && (f.k === "task" || f.k === "again")).lastIndexOf(true); if (i >= 0) S.feed.splice(i, 1); } delete S.undo[a.by]; } },
     life(S, a) { const p = S.players[a.by]; if (!p || S.phase !== "act" || !p.life || p.life.done) return; const o = lifeCard(p).o[a.o]; if (o) finishLife(S, p, o.d, o.l || "took it"); },
-    network(S, a) { const p = S.players[a.by], q = S.players[a.to]; if (!p || !p.network || S.phase !== "act" || !q || !q.life || q.life.done) return; p.network--; finishLife(S, q, {}, `cancelled by ${p.name}`); if (q.id !== p.id) p.gave++; },
+    network(S, a) { const p = S.players[a.by], q = S.players[a.to]; if (!p || !p.network || S.phase !== "act" || !q || !q.life || q.life.done) return; p.network--; S.feed.push({ k: "cancel", p: p.id, q: q.id, r: S.round }); finishLife(S, q, {}, `cancelled by ${p.name}`); if (q.id !== p.id) p.gave++; },
     ask(S, a) {
       const p = S.players[a.by], q = S.players[a.to]; if (!p || !q || q.gone || p === q || S.phase !== "act" || busy(S, p)) return;
       const ask = { id: a.u, from: p.id, to: q.id, kind: a.kind, price: 0, status: "open", round: S.round };
@@ -128,7 +128,7 @@ const ENGINE = (DATA => {
     answer(S, a) {
       const x = S.asks[a.id]; if (!x || x.to !== a.by || x.status !== "open" || S.phase !== "act") return;
       const p = S.players[x.from], q = S.players[x.to];
-      if (!a.yes) { x.status = "no"; q.refused++; S.trades.push({ ...x }); return; }
+      if (!a.yes) { x.status = "no"; S.feed.push({ k: "no", r: S.round }); q.refused++; S.trades.push({ ...x }); return; }
       const t = terms(S, x); if (!can(q, t.pay) || p.m.m < x.price) return;
       if (x.kind === "square") {
         if (blocked(S, p) || p.done[x.sq]) { x.status = "gone"; return; }
@@ -141,11 +141,11 @@ const ENGINE = (DATA => {
         const d = sum(neg(t.pay), { m: x.price }); if (d.m || Object.keys(t.pay).length) change(S, q, d, `Helped ${p.name}`);
         if (p.life.signed.length >= (c.ask.need || 1)) finishLife(S, p, sum(c.ask.get || {}, x.price ? { m: -x.price } : {}), `helped by ${q.name}`);
       }
-      x.status = "yes"; S.trades.push({ ...x }); delete S.undo[p.id]; delete S.undo[q.id];
+      x.status = "yes"; S.feed.push({ k: x.kind === "square" ? (x.swap ? "swap" : "deal") : x.kind, p: p.id, q: q.id, sq: x.sq, price: x.price, r: S.round }); S.trades.push({ ...x }); delete S.undo[p.id]; delete S.undo[q.id];
     },
     give(S, a) { // hand over 1 Money or 1 Time, no strings
       const p = S.players[a.by], q = S.players[a.to]; if (!p || !q || q.gone || p === q || S.phase !== "act" || !["m", "t"].includes(a.k) || p.m[a.k] < 1 || q.m[a.k] > 9) return;
-      change(S, p, { [a.k]: -1 }, `Gave to ${q.name}`); change(S, q, { [a.k]: 1 }, `A gift from ${p.name}`); p.gifts = (p.gifts || 0) + 1; S.gifts.push({ from: p.id, to: q.id, k: a.k, round: S.round }); delete S.undo[p.id]; delete S.undo[q.id];
+      change(S, p, { [a.k]: -1 }, `Gave to ${q.name}`); change(S, q, { [a.k]: 1 }, `A gift from ${p.name}`); p.gifts = (p.gifts || 0) + 1; S.feed.push({ k: "gift", p: p.id, q: q.id, m: a.k, r: S.round }); S.gifts.push({ from: p.id, to: q.id, k: a.k, round: S.round }); delete S.undo[p.id]; delete S.undo[q.id];
     },
     bell(S) {
       if (S.phase !== "act") return; S.undo = {};
