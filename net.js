@@ -2,20 +2,32 @@
 const NET = (() => {
   const base = () => CONFIG.db.replace(/\/+$/, "");
   const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+  const nap = ms => new Promise(r => setTimeout(r, ms));
   function solo(onChange) { const log = []; return { send(a) { log.push({ ...a, u: uid(), at: Date.now() }); onChange(log.slice()); return Promise.resolve(); }, stop() {} }; }
   async function exists(code) { const r = await fetch(`${base()}/rooms/${code}/log.json?shallow=true`); if (!r.ok) throw new Error("db " + r.status); return (await r.json()) !== null; }
+  async function read(code) { const r = await fetch(`${base()}/rooms/${code}/log.json`); if (!r.ok) throw new Error("db " + r.status); return unpack(await r.json() || {}); }
+  const unpack = map => Object.keys(map).sort((a, b) => a < b ? -1 : a > b ? 1 : 0).map(k => { try { return JSON.parse(map[k]); } catch { return null; } }).filter(Boolean);
   function live(code, onChange, onStatus) {
-    const url = `${base()}/rooms/${code}/log.json`; let map = {}, es, stopped = false;
-    const push = () => onChange(Object.keys(map).sort((a, b) => a < b ? -1 : a > b ? 1 : 0).map(k => { try { return JSON.parse(map[k]); } catch { return null; } }).filter(Boolean));
-    const take = merge => e => { const { path, data } = JSON.parse(e.data); if (path === "/") map = merge ? { ...map, ...data } : data || {}; else { const k = path.slice(1); if (data === null) delete map[k]; else map[k] = data; } onStatus(true); push(); };
-    const open = () => { if (stopped) return; es = new EventSource(url); es.addEventListener("put", take(false)); es.addEventListener("patch", take(true)); es.onerror = () => { onStatus(false); if (es.readyState === 2) setTimeout(open, 1500); }; };
+    const url = `${base()}/rooms/${code}/log.json`; let map = {}, es = null, stopped = false, heard = 0, check = null, again = null;
+    const alive = () => { heard = Date.now(); };
+    const take = merge => e => { alive(); clearTimeout(check); const { path, data } = JSON.parse(e.data); if (path === "/") map = merge ? { ...map, ...data } : data || {}; else { const k = path.slice(1); if (data === null) delete map[k]; else map[k] = data; } onStatus(true); onChange(unpack(map)); };
+    // a fresh connection always starts with the whole list, so nothing is missed
+    function open() {
+      if (stopped) return; if (es) es.close(); clearTimeout(check); clearTimeout(again); heard = Date.now();
+      const mine = es = new EventSource(url); es.addEventListener("put", take(false)); es.addEventListener("patch", take(true)); es.addEventListener("keep-alive", alive);
+      es.onerror = () => { if (mine !== es) return; onStatus(false); if (es.readyState === 2) again = setTimeout(open, 1500); };
+      check = setTimeout(() => onStatus(false), 4000);
+    }
+    const wake = () => { if (!document.hidden) open(); }, down = () => onStatus(false);
+    document.addEventListener("visibilitychange", wake); addEventListener("online", open); addEventListener("offline", down); addEventListener("pageshow", e => { if (e.persisted) open(); });
+    const watch = setInterval(() => { if (!document.hidden && Date.now() - heard > 50000) open(); }, 5000);   // the database says hello every 30 s; silence means a dead line
     open();
     async function send(a) {
-      const body = JSON.stringify(JSON.stringify({ ...a, u: uid(), at: Date.now() }));   // same id on a retry, so nothing counts twice
-      for (let i = 0; i < 6; i++) { try { const r = await fetch(url, { method: "POST", body }); if (r.ok) return; if (r.status < 500 && r.status !== 429) throw Object.assign(new Error("refused"), { final: true }); } catch (e) { onStatus(false); if (e.final) throw e; } await new Promise(r => setTimeout(r, 400 * 2 ** i)); }
+      const body = JSON.stringify(JSON.stringify({ ...a, u: uid(), at: Date.now() })), end = Date.now() + 60000;   // same id on a retry, so nothing counts twice
+      for (let i = 0; Date.now() < end; i++) { try { const r = await fetch(url, { method: "POST", body }); if (r.ok) return; if (r.status < 500 && r.status !== 429) throw Object.assign(new Error("refused"), { final: true }); } catch (e) { if (e.final) throw e; onStatus(false); } await nap(Math.min(4000, 400 * 2 ** i)); }
       throw new Error("offline");
     }
-    return { send, stop() { stopped = true; es && es.close(); } };
+    return { send, stop() { stopped = true; clearInterval(watch); clearTimeout(check); clearTimeout(again); document.removeEventListener("visibilitychange", wake); removeEventListener("online", open); removeEventListener("offline", down); es && es.close(); } };
   }
-  return { uid, solo, live, exists, ready: () => /^https?:\/\//.test(CONFIG.db) };
+  return { uid, solo, live, exists, read, ready: () => /^https?:\/\//.test(CONFIG.db) };
 })();

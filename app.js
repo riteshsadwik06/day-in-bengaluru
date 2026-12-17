@@ -2,7 +2,7 @@
   const $ = s => document.querySelector(s), app = $("#app"), P = DATA.personas, M = DATA.meters, K = ENGINE.K, SQ = ENGINE.SQ, R = DATA.rules;
   const esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
   const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
-  let S = null, net = null, me = null, hostId = null, code = null, mode = "home", view = "phone", ui = {}, online = true, botTimer = null, lastLog = 0, msg = "";
+  let S = null, net = null, me = null, hostId = null, code = null, mode = "home", view = "phone", ui = {}, online = true, botTimer = null, lastLog = 0, msg = "", startedHere = null, claims = null;
 
   /* words for numbers */
   const list = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
@@ -18,6 +18,9 @@
   const host = a => send(a, hostId);
   function onLog(log) {
     const old = S; S = ENGINE.replay(log); const p = S.players[me];
+    if (S.started && (!old || old.started !== S.started)) startedHere = old && old.made ? Date.now() : Math.min(Date.now(), S.started);   // count down from when this screen heard, not from another phone's clock
+    if (p && claims !== null && (p.claims || 0) > claims) setTimeout(() => toast(["Your seat was just opened on another phone."]), 0);
+    claims = p ? p.claims || 0 : null;
     if (p && old && mode !== "host") {
       const say = [], quiet = new Set([ui.quiet]);
       for (const x of Object.values(S.asks)) { const was = old.asks[x.id]; if (x.from !== me || (was && was.status === x.status) || x.status === "open") continue; const q = S.players[x.to];
@@ -44,18 +47,24 @@
     scrollTo(0, 0);
   }
   async function startHost() {
-    try { let c; do c = newCode(); while (await NET.exists(c)); code = c; hostId = NET.uid(); store.set("dib-host-" + c, hostId); mode = "host"; net = NET.live(c, onLog, onStatus); await net.send({ a: "create", seed: Math.floor(Math.random() * 1e9), by: hostId }); location.hash = c + "-host"; }
+    try { let c; do c = newCode(); while (await NET.exists(c)); code = c; hostId = NET.uid(); const pin = String(1000 + Math.floor(Math.random() * 9000)); store.set("dib-host-" + c, hostId); store.set("dib-pin-" + c, pin); S = null; mode = "host"; net = NET.live(c, onLog, onStatus); await net.send({ a: "create", seed: Math.floor(Math.random() * 1e9), by: hostId, pin: lock(c, pin) }); location.hash = c + "-host"; }
     catch { mode = "home"; msg = "Couldn't reach the game database. Check the connection and try again."; draw(); }
+  }
+  const lock = (c, pin) => { let h = 2166136261; for (const ch of c + ":" + pin) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return (h >>> 0).toString(36); };   // keeps the PIN off the shared list
+  async function takeOver(c, pin) {
+    c = c.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4); msg = "";
+    try { const R0 = ENGINE.replay(await NET.read(c)); if (!R0.made) msg = `There's no game with the code ${c}.`; else if (!R0.pin || R0.pin !== lock(c, pin.trim())) msg = "That PIN doesn't match this game."; else { store.set("dib-host-" + c, R0.host); store.set("dib-pin-" + c, pin.trim()); location.hash = c + "-host"; return openRoom(c, true); } } catch { msg = "Couldn't reach the game. Check your signal and try again."; }
+    draw();
   }
   async function openRoom(c, asHost) {
     code = c.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4); msg = "";
     try { if (!await NET.exists(code)) { msg = `There's no game with the code ${code}.`; mode = "home"; return draw(); } } catch { msg = "Couldn't reach the game. Check your signal and try again."; mode = "home"; return draw(); }
     hostId = store.get("dib-host-" + code); me = store.get("dib-me-" + code); if (!me) { me = NET.uid(); store.set("dib-me-" + code, me); }
-    mode = asHost && hostId ? "host" : "player"; if (net) net.stop(); lastLog = 0; net = NET.live(code, onLog, onStatus); if (mode === "player" && location.hash !== "#" + code) location.hash = code; draw();
+    mode = asHost && hostId ? "host" : "player"; if (net) net.stop(); lastLog = 0; S = null; claims = null; ui = {}; net = NET.live(code, onLog, onStatus); if (mode === "player" && location.hash !== "#" + code) location.hash = code; draw();
   }
 
   /* pieces */
-  const clock = () => { if (!S || mode === "solo" || S.phase !== "act" || !S.started) return ""; const s = Math.max(0, Math.round(S.minutes * 60 - (Date.now() - S.started) / 1000)); return s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "Time's up"; };
+  const clock = () => { if (!S || mode === "solo" || S.phase !== "act" || !S.started) return ""; const s = Math.max(0, Math.round(S.minutes * 60 - (Date.now() - (startedHere || S.started)) / 1000)); return s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "Time's up"; };
   const btn = (label, data, cls = "", off = false) => `<button class="${cls}" ${Object.entries(data).map(([k, v]) => `data-${k}="${esc(v)}"`).join(" ")} ${off ? "disabled" : ""}>${label}</button>`;
   const when = () => S.round ? `${DATA.rounds[S.round - 1][0]}, ${DATA.rounds[S.round - 1][1].toLowerCase()}` : "Before dawn";
   const meters = p => `<div class="meters">${K.map(k => `<div class="${p.m[k] === 0 ? "dry" : ""}"><span>${M[k]}</span><strong>${p.m[k]}</strong><div class="pips" aria-hidden="true">${"<i class=f></i>".repeat(p.m[k])}${"<i></i>".repeat(10 - p.m[k])}</div></div>`).join("")}</div>`;
@@ -76,7 +85,7 @@
   function phone() {
     const p = S && S.players[me];
     if (!S || !S.made) return `<main class="plain"><h1>Finding the game</h1><p>One moment.</p></main>`;
-    if (!p || p.gone) return `<main class="plain"><h1>Join the game</h1><p>Game code ${esc(code)}. ${S.round ? "The day has already started, so you begin 2 Time behind." : "You'll be given one of four people to be."}</p><form id="join"><label for="name">Your name</label><input id="name" maxlength="18" autocomplete="off" value="${esc(ui.name || store.get("dib-name") || "")}" required><button class="main">Join</button></form></main>`;
+    if (!p || p.gone) return `<main class="plain"><h1>Join the game</h1><p>Game code ${esc(code)}. ${S.round ? "The day has already started, so you begin 2 Time behind." : "You'll be given one of four people to be."}</p><form id="join"><label for="name">Your name</label><input id="name" maxlength="18" autocomplete="off" value="${esc(ui.name || store.get("dib-name") || "")}" required><button class="main">${p ? "Come back in" : "Join"}</button></form>${seats()}</main>`;
     const c = P[p.persona], why = ENGINE.blocked(S, p), solo = mode === "solo";
     let body = "";
     if (S.phase === "lobby") body = intro(p, c, solo);
@@ -85,8 +94,10 @@
     if (S.phase === "vote") body = (room() && S.vote.win !== undefined ? lookUp("The room has decided", "Look up to see what changes, and for whom.") : voteCards(false)) + dry(p);
     if (S.phase === "act") body = p.sit ? `<section class="alert"><h2>You're sitting this round out</h2><p>A meter hit 0, so no tasks for you. You can still say yes when others ask for help, and get paid.</p></section>` : p.life && !p.life.done ? waiting(p) + life(p) + tools(p) : goal(p) + waiting(p) + tasks(p, why) + tools(p) + changes(p);
     if (S.phase === "end") body = myEnd(p);
-    return `<div class="phone" style="--p:${c.colour}"><header class="top"><div class="id"><div><h1>${c.name}</h1><span>${esc(p.name)}, ${c.type.replace(/^[A-Z](?=[a-z])/, x => x.toLowerCase())}</span></div><div class="time"><b class="clock">${clock()}</b><span>${S.round ? `Round ${S.round}, ${when()}` : "Before 6 am"}</span></div></div>${meters(p)}</header><main>${body}</main></div>${incoming(p)}${askSheet(p)}`;
+    return `<div class="phone" style="--p:${c.colour}"><header class="top"><div class="id"><div><h1>${c.name}</h1><span>${esc(p.name)}, ${c.type.replace(/^[A-Z](?=[a-z])/, x => x.toLowerCase())}</span></div><div class="time"><b class="clock">${clock()}</b><span>${S.round ? `Round ${S.round}, ${when()}` : "Before 6 am"}</span></div></div>${meters(p)}</header><main>${body}${mode === "player" && S.phase !== "end" ? `<p class="leave">${btn(ui.leave ? "Tap again to leave the game" : "Leave the game", { a: "leaveroom" })}</p>` : ""}</main></div>${incoming(p)}${askSheet(p)}`;
   }
+  // back in from a different phone
+  function seats() { const L = S.order.map(i => S.players[i]).filter(q => q.id !== me && !q.removed && !q.bot); return L.length ? `<section class="seats"><h2>Already playing?</h2><p>If you changed phone or lost your place, tap your name.</p><div class="choose">${L.map(q => btn(ui.seat === q.id ? `I'm ${esc(q.name)}. Carry on here` : `${dot(q.persona)}${who(q)}`, { a: "seat", to: q.id }, ui.seat === q.id ? "main" : "")).join("")}</div></section>` : ""; }
   const powers = c => `<dl class="powers"><div><dt>${c.asset[0]}</dt><dd>${c.asset[1]}</dd></div><div><dt>${c.limit[0]}</dt><dd>${c.limit[1]}</dd></div></dl>`;
   const typical = p => R.typical[p.persona];
   function intro(p, c, solo) {
@@ -210,9 +221,11 @@
       if (S.phase === "act") { const fin = p.sit || p.acts >= R.actionsPerRound; return `<nav class="ctrl">${btn(fin ? "Ring the bell: end the round" : "End the round early", { h: "bell" }, fin ? "main" : "", !!(p.life && !p.life.done && !p.sit))}</nav>`; }
       return `<nav class="ctrl">${btn(S.phase === "news" ? "Start choosing tasks" : "Next: the news", { h: S.phase === "news" ? "go" : "next" }, "main", !!p.dry)}</nav>`;
     }
+    const mins = ui.people ? `<div class="people"><h3>People in the game</h3><ul>${ENGINE.alive(S).map(p => `<li>${dot(p.persona)}<span>${who(p)}</span>${btn(ui.out === p.id ? "Tap again to remove" : "Remove", { a: "out", to: p.id })}</li>`).join("") || "<li>Nobody yet</li>"}</ul><p>Anyone who leaves can come back with the code ${code} and tap their name.</p><p>${ui.pin ? `Host PIN: <b>${esc(store.get("dib-pin-" + code) || "not saved on this laptop")}</b>. To host from another laptop, open the game there, choose "Take over as host" and type ${code} and this PIN.` : btn("Show the host PIN (turn the projector away first)", { a: "pin" })}</p></div>` : "";
+    const more = mode === "host" ? btn(ui.people ? "Close" : "People and host PIN", { a: "people" }) : "";
     const SAY = { lobby: "Read out: \"You'll each be somebody else today. Your phone has your numbers. Everything else happens in this room.\"", news: "Read it aloud, one person at a time.", act: "Nothing to do. It rings by itself when time is up or everyone is finished.", between: "Give this a minute of talk, then carry on." };
     const [l, a] = steps[S.phase]; const n = ENGINE.alive(S).length;
-    return `<nav class="ctrl">${SAY[S.phase] ? `<p class="sayit">${SAY[S.phase]}</p>` : ""}${S.phase === "between" && S.round === R.rounds - 2 ? btn("Running late: skip to 10 pm", { h: "next", skip: 1 }) : ""}${S.phase === "lobby" && mode === "host" ? `<label>Minutes a round <select id="mins">${[3, 4, 5, 6, 7, 8, 10].map(x => `<option ${x === S.minutes ? "selected" : ""}>${x}</option>`).join("")}</select></label>` : ""}${btn(l, { h: a }, "main", S.phase === "lobby" && n < 2)}</nav>`;
+    return `<nav class="ctrl">${mins}${SAY[S.phase] ? `<p class="sayit">${SAY[S.phase]}</p>` : ""}${S.phase === "between" && S.round === R.rounds - 2 ? btn("Running late: skip to 10 pm", { h: "next", skip: 1 }) : ""}${S.phase === "lobby" && mode === "host" ? `<label>Minutes a round <select id="mins">${[3, 4, 5, 6, 7, 8, 10].map(x => `<option ${x === S.minutes ? "selected" : ""}>${x}</option>`).join("")}</select></label>` : ""}${btn(l, { h: a }, "main", S.phase === "lobby" && n < 2)}${more}</nav>`;
   }
   function big() {
     if (!S || !S.made) return `<main class="plain"><h1>Opening the game</h1></main>`;
@@ -220,10 +233,10 @@
     if (S.phase === "lobby") { const url = location.href.split("#")[0] + "#" + code; b = `<div class="lobby">${mode === "host" ? `<div class="qr">${qr(url)}<p>Scan to join, or go to<br><b>${esc(url.replace(/^https?:\/\//, "").split("#")[0])}</b><br>and type</p><strong class="code">${code}</strong></div>` : ""}<div class="roster"><h2>${L.length} ${L.length === 1 ? "person" : "people"} in the city</h2>${DATA.order.map(k => `<div style="--p:${P[k].colour}"><h3>${P[k].name}</h3><p>${L.filter(p => p.persona === k).map(p => `<span>${esc(p.name)}${mode === "host" ? btn("Remove", { h: "remove", who: p.id }, "x") : ""}</span>`).join("") || "Nobody yet"}</p></div>`).join("")}<p class="note">Works best with 4 or 8 players, so everyone's help is equally easy to find.</p></div></div>`; }
     if (S.phase === "news") b = cityCard(true);
     if (S.phase === "between") b = meanwhile();
-    if (S.phase === "act") { const left = L.filter(canAct).length, sit = L.filter(p => p.sit).length; b = `<div class="center"><div class="clock huge">${clock()}</div><p class="lead">The room has done ${tot} tasks so far.</p>${bar(tot / L.length / 20)}<p>${left ? `${left} ${left === 1 ? "person still has" : "people still have"} something to do.` : "Nobody can do anything more. The bell is about to ring."}${sit ? ` ${sit} sitting out.` : ""}${R.rushRounds.includes(S.round) ? " It's rush hour: reaching work costs 1 more Time, except for Manju." : ""}</p></div>`; }
+    if (S.phase === "act") { const left = L.filter(canAct).length, sit = L.filter(p => p.sit).length; b = `<div class="center"><div class="clock huge">${clock()}</div><p class="lead">The room has done ${tot} task${tot === 1 ? "" : "s"} so far.</p>${bar(tot / L.length / 20)}<p>${left ? `${left} ${left === 1 ? "person still has" : "people still have"} something to do.` : "Nobody can do anything more. The bell is about to ring."}${sit ? ` ${sit} sitting out.` : ""}${R.rushRounds.includes(S.round) ? " It's rush hour: reaching work costs 1 more Time, except for Manju." : ""}</p></div>`; }
     if (S.phase === "vote") b = voteCards(true);
     if (S.phase === "end") b = SLIDES[Math.min(S.slide || 0, SLIDES.length - 1)]();
-    return `<div class="bigscreen"><header class="strip"><h1>A Day in Bengaluru</h1><span>${S.phase === "end" ? "The day is over" : S.round ? `Round ${S.round} of ${R.rounds}: ${when()}` : "Before 6 am"}</span></header><main>${b}</main></div>`;
+    return `<div class="bigscreen"><header class="strip"><h1>A Day in Bengaluru</h1><span>${mode === "host" && S.phase !== "lobby" && S.phase !== "end" ? `<b class="joincode">Join with ${code}</b> ` : ""}${S.phase === "end" ? "The day is over" : S.round ? `Round ${S.round} of ${R.rounds}: ${when()}` : "Before 6 am"}</span></header><main>${b}</main></div>`;
   }
   const bar = f => `<div class="bar"><i style="width:${Math.round(f * 100)}%"></i></div>`;
   const qr = t => { const q = qrcode(0, "M"); q.addData(t); q.make(); return q.createSvgTag({ cellSize: 6, margin: 12, scalable: true }); };
@@ -240,7 +253,7 @@
 
   /* home */
   let tale = null;
-  const home = () => `<div class="home"><div class="poster">${$("#poster").innerHTML}</div><main><h1>A Day in Bengaluru</h1><p class="lead">Four people wake up in the same city. Live one of their days, and see what the same day does to the others.</p><h2>Whose day will it be?</h2><div class="picks">${DATA.order.map(k => `<button data-a="story" data-k="${k}" style="--p:${P[k].colour}">${STORYUI.face(k, 68)}<span><b>${P[k].name}</b>${P[k].role}</span></button>`).join("")}</div><p class="note">On your own, about 10 minutes. Nothing to learn first.</p>${NET.ready() ? `<section class="room"><h2>Playing together in a room?</h2><p>Everyone uses their own phone, and one person hosts on a laptop or projector.</p><form id="code"><label for="c">Game code</label><div class="two"><input id="c" maxlength="4" autocapitalize="characters" autocomplete="off" required><button class="main">Join</button></div></form><div class="choose">${btn("Host a game", { a: "host" })}${btn("Practise hosting alone", { a: "solo", k: "tanya" })}</div></section>` : ""}</main></div>`;
+  const home = () => `<div class="home"><div class="poster">${$("#poster").innerHTML}</div><main><h1>A Day in Bengaluru</h1><p class="lead">Four people wake up in the same city. Live one of their days, and see what the same day does to the others.</p><h2>Whose day will it be?</h2><div class="picks">${DATA.order.map(k => `<button data-a="story" data-k="${k}" style="--p:${P[k].colour}">${STORYUI.face(k, 68)}<span><b>${P[k].name}</b>${P[k].role}</span></button>`).join("")}</div><p class="note">On your own, about 10 minutes. Nothing to learn first.</p>${NET.ready() ? `<section class="room"><h2>Playing together in a room?</h2><p>Everyone uses their own phone, and one person hosts on a laptop or projector.</p><form id="code"><label for="c">Game code</label><div class="two"><input id="c" maxlength="4" autocapitalize="characters" autocomplete="off" required><button class="main">Join</button></div></form><div class="choose">${btn("Host a game", { a: "host" })}${btn("Practise hosting alone", { a: "solo", k: "tanya" })}</div><details><summary>Take over as host</summary><form id="takeover"><p>If the host's laptop stops, carry on from this one. You need the game code and the host PIN.</p><label for="tc">Game code</label><input id="tc" maxlength="4" autocapitalize="characters" autocomplete="off" required><label for="tp">Host PIN</label><input id="tp" maxlength="4" inputmode="numeric" autocomplete="off" required><button class="main">Take over</button></form></details></section>` : ""}</main></div>`;
 
   // update only what changed, so a tap is never lost when someone else moves
   function morph(a, b) {
@@ -282,11 +295,18 @@
       case "to": ui.ask.to = d.to; return draw(); case "meter": ui.k = d.k; return draw();
       case "asksend": { const a = ui.ask; ui.ask = null; return send({ a: "ask", kind: a.kind, to: a.to, ...(a.sq && { sq: a.sq, price: +(d.price || 0), k: d.k || lowest(p) }) }); }
       case "answer": { if (Date.now() - (ui.seenAt || 0) < 600) return; const k = ui.k || lowest(p); ui.k = null; return send({ a: "answer", id: d.id, yes: !!d.yes, k }); }
+      case "seat": if (ui.seat !== d.to) { ui.seat = d.to; return draw(); } me = d.to; store.set("dib-me-" + code, me); ui = {}; lastLog = 0; claims = (S.players[me].claims || 0) + 1; return send({ a: "claim" });
+      case "leaveroom": if (!ui.leave) { ui.leave = true; setTimeout(() => { if (ui.leave) { ui.leave = false; draw(); } }, 4000); return draw(); } ui = {}; return send({ a: "leave" });
+      case "people": ui.people = !ui.people; ui.pin = false; ui.out = null; return draw(); case "pin": ui.pin = true; return draw();
+      case "out": if (ui.out !== d.to) { ui.out = d.to; return draw(); } ui.out = null; return host({ a: "remove", who: d.to });
       case "copy": navigator.clipboard.writeText(csv()).then(() => $("#copied").textContent = "Copied, without names. Paste it into a sheet.", () => $("#copied").textContent = "Couldn't copy from this browser.");
     }
   });
-  document.addEventListener("submit", e => { e.preventDefault(); if (e.target.id === "join") { const n = $("#name").value.trim(); if (n) { store.set("dib-name", n); send({ a: "join", name: n }); } } if (e.target.id === "code") openRoom($("#c").value); });
+  document.addEventListener("submit", e => { e.preventDefault(); if (e.target.id === "join") { const n = $("#name").value.trim(); if (n) { store.set("dib-name", n); send({ a: "join", name: n }); } } if (e.target.id === "code") openRoom($("#c").value); if (e.target.id === "takeover") takeOver($("#tc").value, $("#tp").value); });
   document.addEventListener("change", e => { if (e.target.id === "mins") host({ a: "minutes", n: +e.target.value }); });
+  // keep the host's screen awake, or the bell can't ring
+  let awake = null; const stayAwake = async () => { if (mode !== "host" || document.hidden || (awake && !awake.released) || !navigator.wakeLock) return; try { awake = await navigator.wakeLock.request("screen"); } catch {} };
+  document.addEventListener("click", stayAwake); document.addEventListener("visibilitychange", stayAwake);
   let idle = 0;
   setInterval(() => { // the facilitator's screen rings the bell by itself
     if (mode !== "host" || !S || S.phase !== "act") { idle = 0; return; }

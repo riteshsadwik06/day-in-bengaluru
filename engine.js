@@ -68,15 +68,19 @@ const ENGINE = (DATA => {
   const top = (cards, t) => cards[t.indexOf(Math.max(...t))];
 
   const DO = {
-    create(S, a) { if (S.made) return; S.made = true; S.rand = rng(a.seed); S.cityDeck = shuffle(DATA.city.length, S.rand); const el = S.cityDeck.findIndex(c => DATA.city[c].election); if (el < R.rounds && el !== 4) [S.cityDeck[el], S.cityDeck[4]] = [S.cityDeck[4], S.cityDeck[el]]; /* never next to the midday vote */ S.minutes = a.minutes || R.minutesPerRound; S.host = a.by; },
+    create(S, a) { if (S.made) return; S.made = true; S.rand = rng(a.seed); S.cityDeck = shuffle(DATA.city.length, S.rand); const el = S.cityDeck.findIndex(c => DATA.city[c].election); if (el < R.rounds && el !== 4) [S.cityDeck[el], S.cityDeck[4]] = [S.cityDeck[4], S.cityDeck[el]]; /* never next to the midday vote */ S.minutes = a.minutes || R.minutesPerRound; S.host = a.by; S.pin = a.pin || null; },
     join(S, a) {
-      const old = S.players[a.by]; if (old) { old.gone = false; return; }
+      const old = S.players[a.by]; if (old) {
+        if (old.gone && old.leftAt !== S.round) { old.acts = 0; old.sit = false; old.life = null; old.dry = null; old.mustSit = false; old.laptop = false; old.hit = {}; delete S.undo[old.id]; }
+        old.gone = old.removed = false; return; }
       const p = { id: a.by, name: String(a.name || "Player").slice(0, 18), done: {}, acts: 0, hit: {}, log: [], loan: null, sit: false, extra: [], gave: 0, refused: 0, bot: !!a.bot };
       setPersona(p, P[a.persona] ? a.persona : pickPersona(S)); S.players[p.id] = p; S.order.push(p.id);
       if (S.round > 0) change(S, p, { t: -R.lateTime }, "Silk Board Special: joined late");
     },
     persona(S, a) { const p = S.players[a.by]; if (p && P[a.persona] && S.phase === "lobby") setPersona(p, a.persona); },
-    remove(S, a) { const p = S.players[a.who]; if (p) { p.gone = true; Object.values(S.asks).forEach(x => { if ((x.from === p.id || x.to === p.id) && x.status === "open") x.status = "gone"; }); } },
+    claim(S, a) { const p = S.players[a.by]; if (p) { p.claims = (p.claims || 0) + 1; if (p.gone) DO.join(S, { by: p.id }); } }, // same person, another phone
+    leave(S, a) { if (S.players[a.by]) DO.remove(S, { who: a.by, own: true }); },
+    remove(S, a) { const p = S.players[a.who]; if (p && !p.gone) { p.gone = true; p.removed = !a.own; p.leftAt = S.round; Object.values(S.asks).forEach(x => { if ((x.from === p.id || x.to === p.id) && x.status === "open") x.status = "gone"; }); } },
     next(S, a) { // facilitator: show the next City card
       if (!["lobby", "between"].includes(S.phase) || !alive(S).length) return;
       let r = S.round + 1; if (a.skip && S.round === R.rounds - 2) { S.skipped.push(r); r++; }
