@@ -11,8 +11,8 @@ The big screen carries the news, the four lives side by side and a question to t
 ## If something goes wrong
 
 - **Someone changes phone or loses their place:** open the link, type the code and tap their name under "Already playing?".
-- **Someone leaves for good:** open "People and host PIN" on the host's screen and remove them.
-- **The host's laptop stops:** on another laptop choose "Take over as host" and type the code and host PIN. Note the PIN before you start. It guards against mistakes, not against a determined cheat.
+- **Someone leaves for good:** open "People" on the host's screen and remove them.
+- **The host's laptop stops:** on another laptop open the game, type the same code and tap "Host from here". There is only ever one code.
 
 ## Where it lives
 

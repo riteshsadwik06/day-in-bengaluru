@@ -47,14 +47,8 @@
     scrollTo(0, 0);
   }
   async function startHost() {
-    try { let c; do c = newCode(); while (await NET.exists(c)); code = c; hostId = NET.uid(); const pin = String(1000 + Math.floor(Math.random() * 9000)); store.set("dib-host-" + c, hostId); store.set("dib-pin-" + c, pin); S = null; mode = "host"; net = NET.live(c, onLog, onStatus); await net.send({ a: "create", seed: Math.floor(Math.random() * 1e9), by: hostId, pin: lock(c, pin) }); location.hash = c + "-host"; }
+    try { let c; do c = newCode(); while (await NET.exists(c)); code = c; hostId = NET.uid(); store.set("dib-host-" + c, hostId); S = null; mode = "host"; net = NET.live(c, onLog, onStatus); await net.send({ a: "create", seed: Math.floor(Math.random() * 1e9), by: hostId }); location.hash = c + "-host"; }
     catch { mode = "home"; msg = "Couldn't reach the game database. Check the connection and try again."; draw(); }
-  }
-  const lock = (c, pin) => { let h = 2166136261; for (const ch of c + ":" + pin) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return (h >>> 0).toString(36); };   // keeps the PIN off the shared list
-  async function takeOver(c, pin) {
-    c = c.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4); msg = "";
-    try { const R0 = ENGINE.replay(await NET.read(c)); if (!R0.made) msg = `There's no game with the code ${c}.`; else if (!R0.pin || R0.pin !== lock(c, pin.trim())) msg = "That PIN doesn't match this game."; else { store.set("dib-host-" + c, R0.host); store.set("dib-pin-" + c, pin.trim()); location.hash = c + "-host"; return openRoom(c, true); } } catch { msg = "Couldn't reach the game. Check your signal and try again."; }
-    draw();
   }
   async function openRoom(c, asHost) {
     code = c.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4); msg = "";
@@ -85,7 +79,7 @@
   function phone() {
     const p = S && S.players[me];
     if (!S || !S.made) return `<main class="plain"><h1>Finding the game</h1><p>One moment.</p></main>`;
-    if (!p || p.gone) return `<main class="plain"><h1>Join the game</h1><p>Game code ${esc(code)}. ${S.round ? "The day has already started, so you begin 2 Time behind." : "You'll be given one of four people to be."}</p><form id="join"><label for="name">Your name</label><input id="name" maxlength="18" autocomplete="off" value="${esc(ui.name || store.get("dib-name") || "")}" required><button class="main">${p ? "Come back in" : "Join"}</button></form>${seats()}</main>`;
+    if (!p || p.gone) return `<main class="plain"><h1>Join the game</h1><p>Game code ${esc(code)}. ${S.round ? "The day has already started, so you begin 2 Time behind." : "You'll be given one of four people to be."}</p><form id="join"><label for="name">Your name</label><input id="name" maxlength="18" autocomplete="off" value="${esc(ui.name || store.get("dib-name") || "")}" required><button class="main">${p ? "Come back in" : "Join"}</button></form>${seats()}<p class="leave">${btn(ui.boss ? "Tap again to host from here" : "Running the game? Host from here", { a: "boss" })}</p></main>`;
     const c = P[p.persona], why = ENGINE.blocked(S, p), solo = mode === "solo";
     let body = "";
     if (S.phase === "lobby") body = intro(p, c, solo);
@@ -221,14 +215,15 @@
       if (S.phase === "act") { const fin = p.sit || p.acts >= R.actionsPerRound; return `<nav class="ctrl">${btn(fin ? "Ring the bell: end the round" : "End the round early", { h: "bell" }, fin ? "main" : "", !!(p.life && !p.life.done && !p.sit))}</nav>`; }
       return `<nav class="ctrl">${btn(S.phase === "news" ? "Start choosing tasks" : "Next: the news", { h: S.phase === "news" ? "go" : "next" }, "main", !!p.dry)}</nav>`;
     }
-    const mins = ui.people ? `<div class="people"><h3>People in the game</h3><ul>${ENGINE.alive(S).map(p => `<li>${dot(p.persona)}<span>${who(p)}</span>${btn(ui.out === p.id ? "Tap again to remove" : "Remove", { a: "out", to: p.id })}</li>`).join("") || "<li>Nobody yet</li>"}</ul><p>Anyone who leaves can come back with the code ${code} and tap their name.</p><p>${ui.pin ? `Host PIN: <b>${esc(store.get("dib-pin-" + code) || "not saved on this laptop")}</b>. To host from another laptop, open the game there, choose "Take over as host" and type ${code} and this PIN.` : btn("Show the host PIN (turn the projector away first)", { a: "pin" })}</p></div>` : "";
-    const more = mode === "host" ? btn(ui.people ? "Close" : "People and host PIN", { a: "people" }) : "";
+    const mins = ui.people ? `<div class="people"><h3>People in the game</h3><ul>${ENGINE.alive(S).map(p => `<li>${dot(p.persona)}<span>${who(p)}</span>${btn(ui.out === p.id ? "Tap again to remove" : "Remove", { a: "out", to: p.id })}</li>`).join("") || "<li>Nobody yet</li>"}</ul><p>Anyone who leaves can come back with the code ${code} and tap their name.</p><p>If this laptop stops, open the game on another one, type ${code} and tap "Host from here".</p></div>` : "";
+    const more = mode === "host" ? btn(ui.people ? "Close" : "People", { a: "people" }) : "";
     const SAY = { lobby: "Read out: \"You'll each be somebody else today. Your phone has your numbers. Everything else happens in this room.\"", news: "Read it aloud, one person at a time.", act: "Nothing to do. It rings by itself when time is up or everyone is finished.", between: "Give this a minute of talk, then carry on." };
     const [l, a] = steps[S.phase]; const n = ENGINE.alive(S).length;
     return `<nav class="ctrl">${mins}${SAY[S.phase] ? `<p class="sayit">${SAY[S.phase]}</p>` : ""}${S.phase === "between" && S.round === R.rounds - 2 ? btn("Running late: skip to 10 pm", { h: "next", skip: 1 }) : ""}${S.phase === "lobby" && mode === "host" ? `<label>Minutes a round <select id="mins">${[3, 4, 5, 6, 7, 8, 10].map(x => `<option ${x === S.minutes ? "selected" : ""}>${x}</option>`).join("")}</select></label>` : ""}${btn(l, { h: a }, "main", S.phase === "lobby" && n < 2)}${more}</nav>`;
   }
   function big() {
     if (!S || !S.made) return `<main class="plain"><h1>Opening the game</h1></main>`;
+    if (mode === "host" && S.host !== hostId) return `<main class="plain"><h1>Hosting has moved</h1><p>Game ${code} is now being run from another screen. You can close this one.</p>${btn("Host from here again", { a: "boss" })}</main>`;
     const L = ENGINE.alive(S), tot = L.reduce((n, p) => n + Object.keys(p.done).length, 0); let b = "";
     if (S.phase === "lobby") { const url = location.href.split("#")[0] + "#" + code; b = `<div class="lobby">${mode === "host" ? `<div class="qr">${qr(url)}<p>Scan to join, or go to<br><b>${esc(url.replace(/^https?:\/\//, "").split("#")[0])}</b><br>and type</p><strong class="code">${code}</strong></div>` : ""}<div class="roster"><h2>${L.length} ${L.length === 1 ? "person" : "people"} in the city</h2>${DATA.order.map(k => `<div style="--p:${P[k].colour}"><h3>${P[k].name}</h3><p>${L.filter(p => p.persona === k).map(p => `<span>${esc(p.name)}${mode === "host" ? btn("Remove", { h: "remove", who: p.id }, "x") : ""}</span>`).join("") || "Nobody yet"}</p></div>`).join("")}<p class="note">Works best with 4 or 8 players, so everyone's help is equally easy to find.</p></div></div>`; }
     if (S.phase === "news") b = cityCard(true);
@@ -253,7 +248,7 @@
 
   /* home */
   let tale = null;
-  const home = () => `<div class="home"><div class="poster">${$("#poster").innerHTML}</div><main><h1>A Day in Bengaluru</h1><p class="lead">Four people wake up in the same city. Live one of their days, and see what the same day does to the others.</p><h2>Whose day will it be?</h2><div class="picks">${DATA.order.map(k => `<button data-a="story" data-k="${k}" style="--p:${P[k].colour}">${STORYUI.face(k, 68)}<span><b>${P[k].name}</b>${P[k].role}</span></button>`).join("")}</div><p class="note">On your own, about 10 minutes. Nothing to learn first.</p>${NET.ready() ? `<section class="room"><h2>Playing together in a room?</h2><p>Everyone uses their own phone, and one person hosts on a laptop or projector.</p><form id="code"><label for="c">Game code</label><div class="two"><input id="c" maxlength="4" autocapitalize="characters" autocomplete="off" required><button class="main">Join</button></div></form><div class="choose">${btn("Host a game", { a: "host" })}${btn("Practise hosting alone", { a: "solo", k: "tanya" })}</div><details><summary>Take over as host</summary><form id="takeover"><p>If the host's laptop stops, carry on from this one. You need the game code and the host PIN.</p><label for="tc">Game code</label><input id="tc" maxlength="4" autocapitalize="characters" autocomplete="off" required><label for="tp">Host PIN</label><input id="tp" maxlength="4" inputmode="numeric" autocomplete="off" required><button class="main">Take over</button></form></details></section>` : ""}</main></div>`;
+  const home = () => `<div class="home"><div class="poster">${$("#poster").innerHTML}</div><main><h1>A Day in Bengaluru</h1><p class="lead">Four people wake up in the same city. Live one of their days, and see what the same day does to the others.</p><h2>Whose day will it be?</h2><div class="picks">${DATA.order.map(k => `<button data-a="story" data-k="${k}" style="--p:${P[k].colour}">${STORYUI.face(k, 68)}<span><b>${P[k].name}</b>${P[k].role}</span></button>`).join("")}</div><p class="note">On your own, about 10 minutes. Nothing to learn first.</p>${NET.ready() ? `<section class="room"><h2>Playing together in a room?</h2><p>Everyone uses their own phone, and one person hosts on a laptop or projector.</p><form id="code"><label for="c">Game code</label><div class="two"><input id="c" maxlength="4" autocapitalize="characters" autocomplete="off" required><button class="main">Join</button></div></form><div class="choose">${btn("Host a game", { a: "host" })}${btn("Practise hosting alone", { a: "solo", k: "tanya" })}</div></section>` : ""}</main></div>`;
 
   // update only what changed, so a tap is never lost when someone else moves
   function morph(a, b) {
@@ -266,7 +261,7 @@
     const A = [...a.childNodes], B = [...b.childNodes]; B.forEach((n, i) => A[i] ? morph(A[i], n) : a.append(n)); A.slice(B.length).forEach(n => n.remove());
   }
   function draw() {
-    let h = mode === "home" ? home() : mode === "story" ? STORYUI.screen(tale)  : mode === "host" ? big() + (S && S.made ? controls() : "") : phone();
+    let h = mode === "home" ? home() : mode === "story" ? STORYUI.screen(tale)  : mode === "host" ? big() + (S && S.made && S.host === hostId ? controls() : "") : phone();
     if (mode === "solo" && S) h = `<div class="tabs">${btn("Your phone", { a: "view", v: "phone" }, view === "phone" ? "on" : "")}${btn("The room's big screen", { a: "view", v: "big" }, view === "big" ? "on" : "")}${btn("Leave", { a: "leave" })}</div>` + (view === "phone" ? phone() : big()) + controls();
     h = `<div>${msg || !online ? `<p class="banner" role="status">${msg || "Reconnecting. Your moves are safe."}</p>` : ""}</div>` + h;
     const t = document.createElement("template"); t.innerHTML = h;
@@ -296,20 +291,22 @@
       case "asksend": { const a = ui.ask; ui.ask = null; return send({ a: "ask", kind: a.kind, to: a.to, ...(a.sq && { sq: a.sq, price: +(d.price || 0), k: d.k || lowest(p) }) }); }
       case "answer": { if (Date.now() - (ui.seenAt || 0) < 600) return; const k = ui.k || lowest(p); ui.k = null; return send({ a: "answer", id: d.id, yes: !!d.yes, k }); }
       case "seat": if (ui.seat !== d.to) { ui.seat = d.to; return draw(); } me = d.to; store.set("dib-me-" + code, me); ui = {}; lastLog = 0; claims = (S.players[me].claims || 0) + 1; return send({ a: "claim" });
+      case "boss": if (mode === "player" && !ui.boss) { ui.boss = true; setTimeout(() => { if (ui.boss) { ui.boss = false; draw(); } }, 5000); return draw(); }
+        hostId = hostId || NET.uid(); store.set("dib-host-" + code, hostId); mode = "host"; ui = {}; history.replaceState(null, "", "#" + code + "-host"); scrollTo(0, 0); return host({ a: "takehost" });
       case "leaveroom": if (!ui.leave) { ui.leave = true; setTimeout(() => { if (ui.leave) { ui.leave = false; draw(); } }, 4000); return draw(); } ui = {}; return send({ a: "leave" });
-      case "people": ui.people = !ui.people; ui.pin = false; ui.out = null; return draw(); case "pin": ui.pin = true; return draw();
+      case "people": ui.people = !ui.people; ui.out = null; return draw();
       case "out": if (ui.out !== d.to) { ui.out = d.to; return draw(); } ui.out = null; return host({ a: "remove", who: d.to });
       case "copy": navigator.clipboard.writeText(csv()).then(() => $("#copied").textContent = "Copied, without names. Paste it into a sheet.", () => $("#copied").textContent = "Couldn't copy from this browser.");
     }
   });
-  document.addEventListener("submit", e => { e.preventDefault(); if (e.target.id === "join") { const n = $("#name").value.trim(); if (n) { store.set("dib-name", n); send({ a: "join", name: n }); } } if (e.target.id === "code") openRoom($("#c").value); if (e.target.id === "takeover") takeOver($("#tc").value, $("#tp").value); });
+  document.addEventListener("submit", e => { e.preventDefault(); if (e.target.id === "join") { const n = $("#name").value.trim(); if (n) { store.set("dib-name", n); send({ a: "join", name: n }); } } if (e.target.id === "code") openRoom($("#c").value); });
   document.addEventListener("change", e => { if (e.target.id === "mins") host({ a: "minutes", n: +e.target.value }); });
   // keep the host's screen awake, or the bell can't ring
   let awake = null; const stayAwake = async () => { if (mode !== "host" || document.hidden || (awake && !awake.released) || !navigator.wakeLock) return; try { awake = await navigator.wakeLock.request("screen"); } catch {} };
   document.addEventListener("click", stayAwake); document.addEventListener("visibilitychange", stayAwake);
   let idle = 0;
   setInterval(() => { // the facilitator's screen rings the bell by itself
-    if (mode !== "host" || !S || S.phase !== "act") { idle = 0; return; }
+    if (mode !== "host" || !S || S.host !== hostId || S.phase !== "act") { idle = 0; return; }
     const open = Object.values(S.asks).some(x => x.status === "open"), L = ENGINE.alive(S), quiet = !open && !L.some(canAct) && !L.some(p => p.life && !p.life.done);
     idle = quiet ? idle + 1 : 0; if (idle > 12 || (clock() === "Time's up" && ++late > 10)) { idle = 0; late = 0; host({ a: "bell" }); }
   }, 1000);

@@ -95,4 +95,4 @@ details summary{cursor:pointer;font-weight:600;padding:10px 0}
 .sayit{flex-basis:100%;text-align:center;margin:0;color:var(--soft)}.bigscreen{padding-bottom:140px}
 .prices{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.prices button{min-width:52px;font-size:19px;padding:9px 12px}
 .leave{text-align:center;margin-top:36px}.leave button{border-color:transparent;background:none;color:var(--soft);text-decoration:underline;font-weight:500}.seats{margin-top:36px;border-top:1px solid var(--line);padding-top:24px}
-.people{flex-basis:100%;max-width:720px;margin:0 auto;max-height:52vh;overflow:auto}.people li{display:flex;align-items:center;padding:5px 0}.people li span{flex:1}.joincode{margin-right:14px}#takeover{display:grid;gap:8px;max-width:360px}#tc{text-transform:uppercase}
+.people{flex-basis:100%;max-width:720px;margin:0 auto;max-height:52vh;overflow:auto}.people li{display:flex;align-items:center;padding:5px 0}.people li span{flex:1}.joincode{margin-right:14px}
