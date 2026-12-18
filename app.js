@@ -52,7 +52,7 @@
   function startSolo(persona) {
     net = NET.solo(onLog); me = "me"; hostId = "host"; mode = "solo"; view = "phone"; lastLog = 0; ui = {};
     host({ a: "create", seed: Math.floor(Math.random() * 1e9) }); send({ a: "join", name: "You", persona });
-    ["Asha", "Ravi", "Meera", "Imran", "Divya", "John", "Lakshmi"].forEach((n, i) => send({ a: "join", name: n, bot: true }, "b" + i));
+    ["Asha", "Ravi", "Meera"].forEach((n, i) => send({ a: "join", name: n, bot: true }, "b" + i));
     clearInterval(botTimer); botTimer = setInterval(() => { if (!S || S.phase === "end") return; const ids = Object.keys(S.players).filter(i => i !== me).sort(() => Math.random() - .5); for (const i of ids) { const m = BOTS.move(S, i); if (m) { if (m.a === "ask" && m.to === me && (Math.random() < .75 || S.round === 1 || (S.players[me].life && !S.players[me].life.done))) continue; send(m, i); break; } } }, 900);
     scrollTo(0, 0);
   }
