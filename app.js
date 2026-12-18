@@ -24,7 +24,8 @@
     if (!old || old.phase !== S.phase || old.round !== S.round) changedAt = Date.now();
     if (old && old.made && old.games !== S.games) { old = null; ui = {}; lastLog = 0; $("#toast").className = ""; scrollTo(0, 0); }   // a new day in the same room
     if (old && old.phase !== "end" && S.phase === "end" && net && net.refresh) setTimeout(net.refresh, 0);   // read the whole list again, so every screen scores the same moves
-    if (old && mode === "player" && old.phase !== S.phase && ["news", "vote"].includes(S.phase)) buzz();
+    if (old && room() && old.phase !== S.phase && ["news", "vote"].includes(S.phase)) buzz();
+    if (mode === "solo" && old && (old.phase !== S.phase || (S.vote && old.vote && S.vote.win !== undefined && old.vote.win === undefined))) { view = ["news", "between", "end"].includes(S.phase) || (S.phase === "vote" && S.vote.win !== undefined) ? "big" : "phone"; scrollTo(0, 0); }   // alone, the screen turns to the big screen when a room would look up
     if (S.started && (!old || old.started !== S.started)) startedHere = old && old.made ? Date.now() : Math.min(Date.now(), S.started);   // count down from when this screen heard, not from another phone's clock
     if (p && claims !== null && (p.claims || 0) > claims) setTimeout(() => toast(["Your seat was just opened somewhere else."]), 0);
     claims = p ? p.claims || 0 : null;
@@ -49,11 +50,23 @@
   function toast(t) { const el = $("#toast"); el.innerHTML = t.join("<br>"); el.className = "on"; clearTimeout(toast.t); toast.t = setTimeout(() => el.className = "", 4500); }
   const newCode = () => Array.from({ length: 4 }, () => "BCDFGHJKLMNPQRSTVWXZ"[Math.floor(Math.random() * 20)]).join("");
 
+  // practice alone: you play one person on the same phone a room uses; this screen also runs the host's
+  // automatic parts, and three practice players take the other people and use the same moves real players do
+  const botAt = {};
+  const think = m => 1000 * (m.a === "answer" ? 3 + Math.random() * 6 : m.a === "vote" ? 6 + Math.random() * 12 : ["dry", "shield"].includes(m.a) ? 3 + Math.random() * 6 : 5 + Math.random() * 9);
   function startSolo(persona) {
     net = NET.solo(onLog); me = "me"; hostId = "host"; mode = "solo"; view = "phone"; lastLog = 0; ui = {};
-    host({ a: "create", seed: Math.floor(Math.random() * 1e9) }); send({ a: "join", name: "You", persona });
+    host({ a: "create", v: R.build, seed: Math.floor(Math.random() * 1e9) }); send({ a: "join", name: "You", persona });
     ["Asha", "Ravi", "Meera"].forEach((n, i) => send({ a: "join", name: n, bot: true }, "b" + i));
-    clearInterval(botTimer); botTimer = setInterval(() => { if (!S || S.phase === "end") return; const ids = Object.keys(S.players).filter(i => i !== me).sort(() => Math.random() - .5); for (const i of ids) { const m = BOTS.move(S, i); if (m) { if (m.a === "ask" && m.to === me && (Math.random() < .75 || S.round === 1 || (S.players[me].life && !S.players[me].life.done))) continue; send(m, i); break; } } }, 900);
+    Object.keys(botAt).forEach(k => delete botAt[k]);
+    clearInterval(botTimer); botTimer = setInterval(() => {   // each practice player takes a few seconds to decide, like a person
+      if (mode !== "solo" || !S || S.phase === "end") return; const now = Date.now();
+      for (const i of Object.keys(S.players).filter(i => i !== me)) { let m = BOTS.move(S, i); const b = S.players[i];
+        if (!m && S.phase === "act" && b && !b.gone && !ENGINE.busy(S, b) && canAct(b)) m = { a: "enough", on: true };   // nothing worth doing: say so, as a person would, so the bell can ring
+        if (!m) { delete botAt[i]; continue; }
+        const d = botAt[i]; if (!d || (m.a === "answer" && d.m.id !== m.id) || (m.a !== d.m.a && ["vote", "dry", "shield", "life"].includes(m.a))) { botAt[i] = { m, at: now + think(m) }; continue; }   // decide once, then take a moment
+        if (now >= d.at) { delete botAt[i]; send(d.m, i); } }
+    }, 500);
     scrollTo(0, 0);
   }
   async function startHost() {
@@ -76,7 +89,7 @@
   }
 
   /* pieces */
-  const clock = () => { const voting = S && S.phase === "vote" && S.vote.win === undefined; if (!S || mode === "solo" || !(voting || S.phase === "act") || !S.started) return ""; const s = Math.max(0, Math.round((voting ? R.voteSeconds : S.minutes * 60) - (Date.now() - (startedHere || S.started)) / 1000)); return s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : voting ? "Vote now" : "Time's up"; };
+  const clock = () => { const voting = S && S.phase === "vote" && S.vote.win === undefined; if (!S || !(voting || S.phase === "act") || !S.started) return ""; const s = Math.max(0, Math.round((voting ? R.voteSeconds : S.minutes * 60) - (Date.now() - (startedHere || S.started)) / 1000)); return s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : voting ? "Vote now" : "Time's up"; };
   const btn = (label, data, cls = "", off = false) => `<button class="${cls}" ${Object.entries(data).map(([k, v]) => `data-${k}="${esc(v)}"`).join(" ")} ${off ? "disabled" : ""}>${label}</button>`;
   const when = () => S.round ? `${DATA.rounds[S.round - 1][0]}, ${DATA.rounds[S.round - 1][1].toLowerCase()}` : "Before dawn";
   const meters = p => `<div class="meters">${K.map(k => `<div class="${p.m[k] === 0 ? "dry" : ""}"><span>${M[k]}</span><strong>${p.m[k]}</strong><div class="pips" aria-hidden="true">${"<i class=f></i>".repeat(p.m[k])}${"<i></i>".repeat(10 - p.m[k])}</div></div>`).join("")}</div>`;
@@ -122,8 +135,8 @@
     ];
     return `<section class="intro">${pages[i]}${dots}<div class="two">${i ? btn("Back", { a: "intro", i: i - 1 }) : ""}${i < 2 ? btn("Next", { a: "intro", i: i + 1 }, "main") : solo ? btn("Start the day", { h: "next" }, "main") : ""}</div>${i === 2 && !solo ? `<p class="wait">You're ready. Waiting for the facilitator to start.</p>` : ""}</section>`;
   }
-  const room = () => mode === "player";
-  const lookUp = (t, x) => `<section class="lookup"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 54V14M14 32l18-18 18 18"/></svg><h2>${t}</h2>${x ? `<p>${x}</p>` : ""}</section>`;
+  const room = () => mode === "player" || mode === "solo", hosting = () => mode === "host" || mode === "solo";
+  const lookUp = (t, x) => `<section class="lookup"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 54V14M14 32l18-18 18 18"/></svg><h2>${t}</h2>${x ? `<p>${x}</p>` : ""}${mode === "solo" ? btn("Show the big screen", { a: "view", v: "big" }, "main") : ""}</section>`;
   const skipped = () => S.skipped.includes(S.round - 1) ? `<p class="wait">The ${DATA.rounds[S.round - 2][0]} round was skipped, so it's now ${DATA.rounds[S.round - 1][0]}.</p>` : "";
   function news(p) {
     const c = DATA.city[S.city], me_ = c[p.persona], tip = Object.entries(S.shield || {}).find(([, b]) => b === p.id), own = P[p.persona].shield, d = me_ ? { ...me_[0] } : {}, dodge = d.t < 0 && (own || tip); if (dodge) delete d.t;
@@ -241,21 +254,19 @@
   const going = () => ENGINE.alive(S).filter(p => !p.bot && !p.sit && (canAct(p) || (p.life && !p.life.done))), unvoted = () => ENGINE.alive(S).filter(p => !p.bot && !(p.id in S.vote.by));
   // too many of one, none of another
   const uneven = () => { const n = k => ENGINE.alive(S).filter(p => p.persona === k).length, none = DATA.order.filter(k => !n(k)), many = DATA.order.filter(k => n(k) > 1); return none.length && many.length ? `Nobody is ${list(none.map(k => P[k].name)).replace(" and ", " or ")}, but there are ${n(many[0])} ${P[many[0]].name}s. Ask one of them to tap "Be someone else".` : ""; };
+  const names = ps => list(ps.map(p => p.id === me && mode === "solo" ? "You" : esc(p.name))), verb = (ps, many, one) => ps.length > 1 || (ps[0] && ps[0].id === me && mode === "solo") ? many : one;
   const undecided = () => ENGINE.alive(S).filter(p => !p.bot && p.dry);
   const empty = () => { const L = ENGINE.alive(S), d = L.filter(p => p.dry), m = L.filter(p => p.mustSit), n = a => list(a.map(p => `<b>${who(p)}</b>${K.some(k => p.m[k] === 0) ? `, out of ${list(K.filter(k => p.m[k] === 0).map(k => M[k]))},` : ""}`)); return d.length || m.length ? `<p class="law">${d.length ? `${n(d)} must choose on the phone: stop and recover, or take a loan. ` : ""}${m.length ? `${n(m)} will miss ${S.phase === "news" ? "this" : "the next"} round to recover.` : ""}</p>` : ""; };
   function controls() {
     if (S.phase === "end") { const i = S.slide || 0; return `<nav class="ctrl">${btn("Back", { h: "reveal", i: i - 1 }, "", !i)}<span>${i + 1} of ${SLIDES.length}</span>${btn("Next", { h: "reveal", i: i + 1 }, "main", i >= SLIDES.length - 1)}${i >= SLIDES.length - 1 ? btn(ui.sure === "again" ? "Clear these scores and start again?" : "Play again, same people", { h: "again" }, ui.sure === "again" ? "sure main" : "") + (ui.sure ? btn("Cancel", { a: "unsure" }) : "") : ""}</nav>`; }
-    if (S.phase === "vote") return `<nav class="ctrl">${mode === "host" && S.vote.win === undefined ? `<p class="sayit ${ui.sure ? "warn" : ""}">${ui.sure === "count" ? `${list(unvoted().map(p => esc(p.name)))} ${unvoted().length > 1 ? "haven't" : "hasn't"} voted yet.` : "Ask two people who disagree to say why."}</p>` : ""}${S.vote.win === undefined ? btn(ui.sure === "count" ? "Count anyway" : "Count the votes", { h: "count" }, ui.sure === "count" ? "main sure" : "main", mode === "solo" ? !(me in S.vote.by) : !Object.keys(S.vote.by).length) + (ui.sure === "count" ? btn("Cancel", { a: "unsure" }) : "") : btn("Carry on with the day", { h: "close" }, "main")}</nav>`;
-    if (mode === "solo") {
-      const p = S.players[me]; if (S.phase === "lobby") return "";
-      if (S.phase === "act") { const fin = p.sit || p.acts >= R.actionsPerRound; return `<nav class="ctrl">${btn(fin ? "Ring the bell: end the round" : "End the round early", { h: "bell" }, fin ? "main" : "", !!(p.life && !p.life.done && !p.sit))}</nav>`; }
-      return `<nav class="ctrl">${btn(S.phase === "news" ? "Start choosing tasks" : "Next: the news", { h: S.phase === "news" ? "go" : "next" }, "main", !!p.dry)}</nav>`;
-    }
+    if (S.phase === "vote") return `<nav class="ctrl">${hosting() && S.vote.win === undefined && (mode === "host" || ui.sure === "count") ? `<p class="sayit ${ui.sure ? "warn" : ""}">${ui.sure === "count" ? `${names(unvoted())} ${verb(unvoted(), "haven't", "hasn't")} voted yet.` : "Ask two people who disagree to say why."}</p>` : ""}${S.vote.win === undefined ? btn(ui.sure === "count" ? "Count anyway" : "Count the votes", { h: "count" }, ui.sure === "count" ? "main sure" : "main", !Object.keys(S.vote.by).length) + (ui.sure === "count" ? btn("Cancel", { a: "unsure" }) : "") : btn("Carry on with the day", { h: "close" }, "main")}</nav>`;
+    if (mode === "solo" && S.phase === "lobby") return "";   // the phone's own "Start the day" starts it
     const mins = ui.people ? `<div class="people"><h3>People in the game</h3><ul>${ENGINE.alive(S).map(p => `<li>${dot(p.persona)}<span>${who(p)}</span>${btn(ui.out === p.id ? "Tap again to remove" : "Remove", { a: "out", to: p.id })}</li>`).join("") || "<li>Nobody yet</li>"}</ul><p>Anyone who leaves can come back with the code ${code} and tap their name.</p><p>If this laptop stops, open the game on another one, type ${code} and tap "Host from here".</p></div>` : "";
     const more = mode === "host" ? btn(ui.people ? "Close" : "People", { a: "people" }) : "";
     const SAY = { lobby: "Read out: \"You'll each be somebody else today. Your phone has your numbers. Everything else happens in this room.\"", news: "Read it aloud, one person at a time. Then ask: whose help just got more expensive?", act: idle ? `Everyone is finished. The bell rings in ${Math.max(1, RING - idle)} seconds.` : "Nothing to do. It rings by itself when time is up or everyone is finished.", between: "Give this a minute of talk, then carry on." };
-    if (S.phase === "act" && ui.sure === "bell") SAY.act = `${list(going().map(p => esc(p.name) + (p.life && !p.life.done ? ` (has to answer "${ENGINE.lifeCard(p).n}")` : "")))} ${going().length > 1 ? "are" : "is"} still choosing.`;
-    if (S.phase === "news" && ui.sure === "go") SAY.news = `${list(undecided().map(p => esc(p.name)))} ${undecided().length > 1 ? "haven't" : "hasn't"} chosen yet: recover, or take a loan. If you start now, they miss the round.`;
+    if (S.phase === "act" && ui.sure === "bell") SAY.act = `${list(going().map(p => (p.id === me && mode === "solo" ? "You" : esc(p.name)) + (p.life && !p.life.done ? ` (${p.id === me && mode === "solo" ? "have" : "has"} to answer "${ENGINE.lifeCard(p).n}")` : "")))} ${verb(going(), "are", "is")} still choosing.`;
+    if (mode === "solo") { for (const k of ["lobby", "news", "between"]) delete SAY[k]; if (S.phase === "act" && !idle && ui.sure !== "bell") SAY.act = "The bell rings by itself when time is up or everyone is finished."; }
+    if (S.phase === "news" && ui.sure === "go") SAY.news = `${names(undecided())} ${verb(undecided(), "haven't", "hasn't")} chosen yet: recover, or take a loan. If you start now, they miss the round.`;
     if (S.phase === "news" && DATA.city[S.city].election) SAY.news = "Read it aloud. The whole room votes next.";
     if (S.phase === "lobby" && uneven()) SAY.lobby = uneven();
     if (ui.sure === "skip") SAY.between = "This drops the 7 pm round and its vote. It can't be undone.";
@@ -316,7 +327,7 @@
 
   /* home */
   let tale = null;
-  const home = () => `<div class="home"><div class="poster">${$("#poster").innerHTML}</div><main><h1>A Day in Bengaluru</h1><p class="lead">Four people wake up in the same city. Live one of their days, and see what the same day does to the others.</p>${NET.ready() ? `<section class="room"><h2>Playing in a room with others</h2><p>Type the code on the big screen. If you're running the game, host it on a laptop or projector.</p><form id="code"><label for="c">Game code</label><div class="two"><input id="c" maxlength="4" autocapitalize="characters" autocomplete="off" required><button class="main">Join</button></div></form><div class="choose">${btn("Host a game", { a: "host" })}${btn("Practise hosting alone", { a: "solo", k: "tanya" })}</div></section>` : ""}<section class="alone"><h2>On your own</h2><p>A story for one person, about 10 minutes. Whose day will it be?</p><div class="picks">${DATA.order.map(k => `<button data-a="story" data-k="${k}" style="--p:${P[k].colour}">${STORYUI.face(k, 68)}<span><b>${P[k].name}</b>${P[k].role}</span></button>`).join("")}</div></section></main></div>`;
+  const home = () => `<div class="home"><div class="poster">${$("#poster").innerHTML}</div><main><h1>A Day in Bengaluru</h1><p class="lead">Four people wake up in the same city. Live one of their days, and see what the same day does to the others.</p>${NET.ready() ? `<section class="room"><h2>Playing in a room with others</h2><p>Type the code on the big screen. If you're running the game, host it on a laptop or projector.</p><form id="code"><label for="c">Game code</label><div class="two"><input id="c" maxlength="4" autocapitalize="characters" autocomplete="off" required><button class="main">Join</button></div></form><div class="choose">${btn("Host a game", { a: "host" })}${btn("Practise alone, with 3 practice players", { a: "solo", k: "tanya" })}</div></section>` : ""}<section class="alone"><h2>On your own</h2><p>A story for one person, about 10 minutes. Whose day will it be?</p><div class="picks">${DATA.order.map(k => `<button data-a="story" data-k="${k}" style="--p:${P[k].colour}">${STORYUI.face(k, 68)}<span><b>${P[k].name}</b>${P[k].role}</span></button>`).join("")}</div></section></main></div>`;
 
   // update only what changed, so a tap is never lost when someone else moves
   function morph(a, b) {
@@ -342,7 +353,7 @@
     const b = e.target.closest("button"); if (!b || b.disabled) return; if (e.detail && down !== null && down !== sig(b)) return; const d = b.dataset; msg = "";
     if (d.h) {
       if (d.h !== "reveal" && Date.now() - changedAt < 500) return;   // a double tap must not skip a step
-      const unsure = { bell: () => mode === "host" && clock() !== "Time's up" && going().length, count: () => mode === "host" && unvoted().length, again: () => true, next: () => mode === "host" && S.phase === "lobby" && uneven(), go: () => mode === "host" && undecided().length }[d.h], key = d.skip ? "skip" : d.h;
+      const unsure = { bell: () => hosting() && clock() !== "Time's up" && going().length, count: () => hosting() && unvoted().length, again: () => true, next: () => mode === "host" && S.phase === "lobby" && uneven(), go: () => hosting() && undecided().length }[d.h], key = d.skip ? "skip" : d.h;
       if (ui.sure !== key && (d.skip || (unsure && unsure()))) { ui.sure = key; clearTimeout(ui.sureT); ui.sureT = setTimeout(() => { ui.sure = null; draw(); }, 12000); return draw(); }
       clearTimeout(ui.sureT); ui.sure = null; host({ a: d.h, ...(d.h === "again" && { seed: Math.floor(Math.random() * 1e9) }), ...(d.i !== undefined && { i: +d.i }), ...(d.skip && { skip: 1 }), ...(d.who && { who: d.who }) }); if (d.h === "go") ui.tab = null; if (["go", "next", "bell", "reveal", "count", "close", "again"].includes(d.h)) scrollTo(0, 0); return; }
     if (d.s) { if (d.s === "home") { mode = "home"; tale = null; } else if (d.s === "next") { tale.flash = null; STORY.next(tale); } else if (d.s === "back") tale.out = null; else { if (d.s !== "convert") tale.flash = null; STORY.choose(tale, d.s); } keep(); draw(); if (d.s !== "convert") scrollTo(0, 0); return; }
@@ -383,9 +394,9 @@
   let awake = null; const stayAwake = async () => { if (mode !== "host" || document.hidden || (awake && !awake.released) || !navigator.wakeLock) return; try { awake = await navigator.wakeLock.request("screen"); } catch {} };
   document.addEventListener("click", stayAwake); document.addEventListener("visibilitychange", stayAwake);
   // a request nobody answers closes itself, so one busy person can't hold up another
-  setInterval(() => { if (mode !== "player" || !S || S.phase !== "act" || !S.players[me]) return; const x = ENGINE.busy(S, S.players[me]); if (!x) { ui.mine = null; return; } if (!ui.mine || ui.mine.id !== x.id) ui.mine = { id: x.id, at: Date.now() }; else if (Date.now() - ui.mine.at > R.askSeconds * 1000) { ui.mine = null; send({ a: "cancel", id: x.id, late: 1 }); } }, 1000);
+  setInterval(() => { if (!room() || !S || S.phase !== "act" || !S.players[me]) return; const x = ENGINE.busy(S, S.players[me]); if (!x) { ui.mine = null; return; } if (!ui.mine || ui.mine.id !== x.id) ui.mine = { id: x.id, at: Date.now() }; else if (Date.now() - ui.mine.at > R.askSeconds * 1000) { ui.mine = null; send({ a: "cancel", id: x.id, late: 1 }); } }, 1000);
   setInterval(() => { // the facilitator's screen rings the bell by itself
-    if (mode !== "host" || !S || S.host !== hostId || S.phase !== "act") { idle = 0; return; }
+    if (!hosting() || !S || S.host !== hostId || S.phase !== "act") { idle = 0; return; }
     const now = Date.now(), waitingOn = Object.values(S.asks).filter(x => x.status === "open"); waitingOn.forEach(x => { seenAsk[x.id] = seenAsk[x.id] || now; if (now - seenAsk[x.id] > (R.askSeconds + 10) * 1000) { seenAsk[x.id] = now; host({ a: "expire", id: x.id }); } });
     const open = waitingOn.length > 0, L = ENGINE.alive(S), quiet = !open && !L.some(canAct) && !L.some(p => p.life && !p.life.done);
     const was = idle; idle = quiet ? idle + 1 : 0; if (idle !== was) draw(); if (idle >= RING || (clock() === "Time's up" && ++late > 10)) { idle = 0; late = 0; host({ a: "bell" }); }
