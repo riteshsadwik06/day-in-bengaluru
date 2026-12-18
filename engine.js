@@ -100,7 +100,7 @@ const ENGINE = (DATA => {
         if (R.newNeeds.includes(r)) { const o = DATA.order.filter(k => k !== p.persona && alive(S).some(q => q.persona === k)), ids = Object.keys(DATA.extras).filter(x => o.includes(DATA.extras[x].with) && !p.extra.includes(x)), last = p.extra.length && SQ[p.extra[p.extra.length - 1]].with, pool = ids.filter(x => o.length < 2 || SQ[x].with !== last); if (pool.length) p.extra.push(p.isNew = pool[Math.floor(S.rand() * pool.length)]); } }
     },
     dry(S, a) { // loan or sit out
-      const p = S.players[a.by]; if (!p || !p.dry || !["between", "news"].includes(S.phase)) return;
+      const p = S.players[a.by]; if (!p || !p.dry || !["between", "vote", "news"].includes(S.phase)) return;
       if (a.loan && p.dryAt <= R.lastLoanRound && p.loan === null && p.m[a.k] === 0 && p.dry.includes(a.k)) { p.loan = { round: p.dryAt, k: a.k }; S.feed.push({ k: "loan", p: p.id, m: a.k, r: S.round }); change(S, p, { [a.k]: R.loanGives }, "Loan-app advance"); p.dry = p.dry.filter(k => k !== a.k); if (!p.dry.length) p.dry = null; else p.mustSit = true; }
       else if (!a.loan) p.mustSit = true;
       if (p.mustSit) p.dry = null;

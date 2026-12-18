@@ -4,7 +4,7 @@ const BOTS = ((E, DATA) => {
   const said = (S, id, q, sq) => Object.values(S.asks).some(x => x.from === id && x.to === q.id && x.round === S.round && x.sq === sq && x.status !== "open");
   function move(S, id) {
     const p = S.players[id]; if (!p || p.gone) return null;
-    if ((S.phase === "between" || S.phase === "news") && p.dry) return { a: "dry", loan: p.loan === null, k: p.dry[0] };
+    if ((S.phase === "between" || S.phase === "vote" || S.phase === "news") && p.dry) return { a: "dry", loan: p.loan === null, k: p.dry[0] };
     if (S.phase === "news" && DATA.personas[p.persona].shield && !S.shield[id]) { const o = E.alive(S).filter(q => q.id !== id); return o.length ? { a: "shield", to: pick(o).id } : null; }
     if (S.phase === "vote" && S.vote.win === undefined && !(id in S.vote.by)) return { a: "vote", card: S.vote.cards.reduce((a, b) => v(b, p) > v(a, p) ? b : a) };
     if (S.phase !== "act") return null;

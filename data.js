@@ -4,7 +4,7 @@
 const DATA = {
   rules: {
     version: "v7 test",
-    build: 16,                // raise this and every ?v= in index.html together
+    build: 17,                // raise this and every ?v= in index.html together
     rounds: 6,
     actionsPerRound: 3,
     minutesPerRound: 6,
