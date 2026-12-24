@@ -3,7 +3,47 @@
 const TALES = {
   hoursBack: 1,          // Time everyone gets back as each new part of the day begins
   recover: 2,            // what stopping to recover gives back
+  loanCosts: 1,
   yes: [0.35, 0.7, 1],   // chance a stranger agrees for a favour, 1 Money, 2 Money
+  rounds: [["6 am", "Early morning"], ["9 am", "Morning rush"], ["1 pm", "Midday"], ["4 pm", "Afternoon"], ["7 pm", "Evening rush"], ["10 pm", "Night"]],
+  personas: {
+    tanya: { start: { t: 2, m: 9, e: 5, s: 7 }, convert: { label: "Buy time", pay: { m: 2 }, get: { t: 1 } }, helps: { pay: { t: 1 } } },
+    shantha: { start: { t: 3, m: 2, e: 6, s: 4 }, network: 1, helps: { pay: { e: 1 } } },
+    kavya: { start: { t: 7, m: 2, e: 7, s: 5 }, convert: { label: "Hustle", pay: { t: 2 }, get: { m: 1 } }, laptopExtra: { t: 1 }, helps: { pay: { t: 1 } } },
+    manju: { start: { t: 3, m: 3, e: 7, s: 3 }, helps: { pay: { e: 1 } } }
+  },
+  squares: {
+    delivery: { name: "Get a delivery", with: "manju" },
+    household: { name: "Get household help", with: "shantha" },
+    form: { name: "Get help with an online form", with: "kavya" },
+    referral: { name: "Get a referral or tech help", with: "tanya" },
+    water: { name: "Fetch water" }, rent: { name: "Pay the rent" }, family: { name: "Call family back home" },
+    rest: { name: "Rest for 7 hours" }, safe: { name: "Get home safely after dark" }, dayoff: { name: "Take a day off" },
+    reach: { name: "Reach work on time" }, shift: { name: "Work a shift" }, doctor: { name: "See a doctor" },
+    papers: { name: "Get a document" }, pothole: { name: "Report a pothole or broken streetlight" }, skill: { name: "Learn a new skill" }
+  },
+  costs: {
+    tanya: {
+      water: { pay: {} }, reach: { pay: { t: 1, m: 1 } }, rent: { pay: { m: 2 } }, shift: { pay: { t: 1, e: 1 }, get: { m: 2 } },
+      doctor: { pay: { m: 1 } }, family: { pay: { t: 1, e: 1 } }, rest: { pay: { t: 2 }, get: { e: 3 } }, papers: { pay: { m: 2 } },
+      safe: { pay: { m: 1 } }, skill: { pay: { t: 2 } }, pothole: { pay: { t: 1 } }, dayoff: { pay: { s: 1 }, get: { t: 2, e: 2 } }
+    },
+    shantha: {
+      water: { pay: { t: 2, e: 1 } }, reach: { pay: { t: 2 } }, rent: { pay: { m: 2 } }, shift: { pay: { e: 2 }, get: { m: 2 } },
+      doctor: { pay: { t: 2, m: 1 } }, family: { pay: { t: 1 } }, rest: { pay: { t: 2 }, get: { e: 3 } }, papers: { pay: { t: 3 } },
+      safe: { pay: { s: 2 } }, skill: { pay: { t: 3 } }, pothole: { pay: { t: 2 } }, dayoff: { pay: { m: 2 }, get: { t: 2, e: 2 } }
+    },
+    kavya: {
+      water: { pay: { t: 1 } }, reach: { pay: { t: 1 } }, rent: { pay: { m: 1 } }, shift: { pay: { t: 1, e: 2 }, get: { m: 2 } },
+      doctor: { pay: { t: 2 } }, family: { pay: {} }, rest: { pay: { t: 1 }, get: { e: 3 } }, papers: { pay: { t: 2 } },
+      safe: { pay: { s: 2 }, or: { m: 2 } }, skill: { pay: { t: 1 } }, pothole: { pay: { t: 1 } }, dayoff: { pay: { s: 1 }, get: { t: 2, e: 2 } }
+    },
+    manju: {
+      water: { pay: { m: 1 } }, reach: { pay: { e: 1 } }, rent: { pay: { m: 2 } }, shift: { pay: { e: 2 }, get: { m: 3 } },
+      doctor: { pay: { m: 2 } }, family: { pay: { t: 1 } }, rest: { pay: { t: 2, m: 1 }, get: { e: 3 } }, papers: { pay: { t: 3 } },
+      safe: { pay: { s: 1 } }, skill: { pay: { t: 3 } }, pothole: { pay: { t: 2 } }, dayoff: { pay: { m: 3 }, get: { t: 2, e: 2 } }
+    }
+  },
   plan: [["water", "reach", "household"], ["LIFE", "shift", "delivery"], ["doctor", "papers", "ASKED", "form"], ["LIFE", "skill", "referral"], ["pothole", "ASKED", "rent", "family"], ["safe", "rest", "dayoff"]],
   open: {
     tanya: ["The phone buzzes before the alarm does. Two messages from California, one from daycare.", "You have money. What you never have is time."],

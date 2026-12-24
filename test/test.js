@@ -1,79 +1,239 @@
-const D=require("../data.js"),E=require("../engine.js"),B=require("../bots.js"),assert=require("assert");
-// data parity with the simulated v1 numbers
-for(const p of D.order)assert.equal(Object.keys(D.costs[p]).length,12);
-let u=0,agg={};
-function game(n,seed){const ev=[];const push=(a,by)=>{ev.push({...a,by,u:"e"+u++,at:1});};
- push({a:"create",seed},"h");for(let i=0;i<n;i++)push({a:"join",name:"P"+i},"p"+i);let S=E.replay(ev),guard=0;
- const run=()=>{let idle=0;while(idle<3&&guard++<900){let did=false;for(let i=0;i<n;i++){const m=B.move(S,"p"+i);if(m){const before=ev.length;push(m,"p"+i);S=E.replay(ev);did=true;check(S);}}if(!did)idle++;}};
- while(S.phase!=="end"){assert(guard<900,"stuck "+S.phase+S.round);run();const a={lobby:"next",between:"next",news:"go",act:"bell",vote:S.vote&&S.vote.win===undefined?"count":"close"}[S.phase];push({a},"h");S=E.replay(ev);check(S);}
- assert.deepEqual(JSON.stringify(E.replay(ev)),JSON.stringify(S));return[S,ev];}
-function check(S){for(const p of Object.values(S.players)){for(const k of E.K)assert(p.m[k]>=0&&p.m[k]<=10&&Number.isInteger(p.m[k]),JSON.stringify(p.m));assert(p.acts<=3);assert(Object.keys(p.done).length<=20);}}
-for(let n=4;n<=8;n++){const a={},yes=[0,0];for(let g=0;g<25;g++){const[S,ev]=game(n,g*7+n);for(const p of Object.values(S.players)){const s=E.score(p);(a[p.persona]=a[p.persona]||[]).push(s);}S.trades.forEach(t=>yes[t.status==="yes"?0:1]++);}
- console.log(n,Object.entries(a).map(([k,v])=>k+" score "+(v.reduce((x,y)=>x+y.total,0)/v.length).toFixed(1)+" tasks "+(v.reduce((x,y)=>x+y.tasks,0)/v.length).toFixed(1)).join(" | "),"trades yes/no",yes.join("/"));}
-// targeted rule checks
-{const ev=[];let i=0;const go=(a,by)=>{ev.push({...a,by,u:"t"+i++,at:1});return E.replay(ev)};go({a:"create",seed:6},"h");for(const[k,id]of[["tanya","T"],["shantha","S"],["kavya","K"],["manju","M"]])go({a:"join",name:id,persona:k},id);
- let S=go({a:"bell"},"T");assert.equal(S.phase,"lobby");S=go({a:"next"},"T");assert.equal(S.phase,"lobby","only host");
- S=go({a:"next"},"h");S=go({a:"go"},"h");const act=S.phase;if(act==="act"){
- let t0={...S.players.T.m},s0={...S.players.S.m};S=go({a:"ask",kind:"square",sq:"household",to:"S",price:2},"T");const id=Object.keys(S.asks)[0];assert.equal(S.players.T.m.m,t0.m);
- S=go({a:"answer",id,yes:true},"K");assert.equal(S.asks[id].status,"open","only the helper can answer");
- S=go({a:"answer",id,yes:true},"S");assert.equal(S.players.T.m.m,t0.m-2);assert.equal(S.players.S.m.m,s0.m+2);assert.equal(S.players.S.m.e,s0.e-1);assert(S.players.T.done.household);
- const b=JSON.stringify(S.players.K.m);S=go({a:"tick",sq:"family"},"K");S=go({a:"tick",sq:"family"},"K");assert.equal(S.players.K.acts,1);S=go({a:"undo"},"K");assert.equal(JSON.stringify(S.players.K.m),b);assert(!S.players.K.done.family);
- S=go({a:"ask",kind:"square",sq:"delivery",to:"T",k:"s"},"M");const sid=Object.keys(S.asks).pop();const tm=S.players.T.m.t;S=go({a:"answer",id:sid,yes:true,k:"t"},"T");assert(S.players.M.done.delivery,"swap with anyone if no twin");assert.equal(S.players.T.m.t,tm+1);assert(!S.players.T.done.delivery);
- }else console.log("election first",act);}
-{ // a City card that empties a meter must lead to a loan or a rest, and resting must help
-  let seen=0,rest=0;for(let g=0;g<80;g++){const[S]=game(4,g+500);for(const p of Object.values(S.players)){if(p.loan)seen++;if(p.sat)rest++;}assert(Object.values(S.players).every(p=>!p.loan||p.loan.round<=D.rules.lastLoanRound));}console.log("loans",seen,"rested",rest);assert(seen&&rest);}
-{ const ev=[];let i=0;const go=(a,by)=>{ev.push({...a,by,u:"u"+i++,at:1});return E.replay(ev)};go({a:"create",seed:6},"h");for(const[k,id]of[["tanya","T"],["shantha","S"],["kavya","K"],["manju","M"]])go({a:"join",name:id,persona:k},id);go({a:"next"},"h");let S=go({a:"go"},"h");if(S.phase==="vote"){go({a:"vote",card:S.vote.cards[0]},"T");go({a:"count"},"h");S=go({a:"close"},"h");}
-  const k=JSON.stringify(S.players.S);go({a:"tick",sq:"water"},"S");S=go({a:"undo"},"S");assert.equal(JSON.stringify(S.players.S),k,"undo is complete");
-  S=go({a:"tick",sq:"safe"},"T");assert(!S.players.T.done.safe,"not dark yet");const m=S.players.K.m.m;S=go({a:"give",to:"K",k:"m"},"T");assert.equal(S.players.K.m.m,m+1);
-  S=go({a:"tick",sq:"shift"},"M");S=go({a:"tick",sq:"shift"},"M");assert.equal(S.players.M.acts,1,"one shift a round");}
-{ const n={};for(let g=0;g<60;g++){const[S]=game(g%2?4:8,g+900);for(const p of Object.values(S.players)){const x=n[p.persona]=n[p.persona]||{c:0,s:0,t:0,l:0,r:[0,0,0,0,0,0]};const s=E.score(p);x.c++;x.s+=s.total;x.t+=s.tasks;x.l+=s.low;Object.values(p.done).forEach(d=>x.r[d.round-1]++);}}for(const k in n)console.log(k,"score",(n[k].s/n[k].c).toFixed(1),"tasks",(n[k].t/n[k].c).toFixed(1),"low",(n[k].l/n[k].c).toFixed(1),"new tasks by round",n[k].r.map(v=>(v/n[k].c).toFixed(1)).join(" "));}
-{ // leaving and coming back
-  const ev=[];let i=0;const go=(a,by)=>{ev.push({...a,by,u:"v"+i++,at:1});return E.replay(ev)};go({a:"create",seed:6,pin:"x"},"h");for(const[k,id]of[["tanya","T"],["shantha","S"],["kavya","K"],["manju","M"]])go({a:"join",name:id,persona:k},id);go({a:"next"},"h");let S=go({a:"go"},"h");
-  S=go({a:"tick",sq:"family"},"K");S=go({a:"ask",kind:"square",sq:"delivery",to:"M",price:1},"S");const m=JSON.stringify(S.players.S.m);S=go({a:"leave"},"M");assert(Object.values(S.asks).every(a=>a.status!=="open"),"asks to someone who left are closed");assert.equal(E.alive(S).length,3);assert(!E.helpers(S,S.players.S,"delivery").length);
-  S=go({a:"leave"},"K");S=go({a:"claim"},"K");assert.equal(S.players.K.acts,1,"same round: no extra turns");S=go({a:"leave"},"K");go({a:"bell"},"h");go({a:"next"},"h");S=go({a:"go"},"h");const t=JSON.stringify(S.players.K.m);S=go({a:"join",name:"K"},"K");assert.equal(JSON.stringify(S.players.K.m),t);assert.equal(S.players.K.acts,0);assert(S.players.K.done.family,"keeps finished tasks");
-  S=go({a:"remove",who:"T"},"S");assert(!S.players.T.gone,"only the host removes");S=go({a:"remove",who:"T"},"h");assert(S.players.T.removed);}
-{ // fixes from the four-game playtest
-  const ev=[];let i=0;const go=(a,by)=>{ev.push({...a,by,u:"w"+i++,at:1});return E.replay(ev)};go({a:"create",seed:6},"h");for(const[k,id]of[["tanya","T"],["shantha","S"],["kavya","K"],["manju","M"]])go({a:"join",name:id,persona:k},id);let S,r=0;
-  const hurts=()=>!D.city[S.city].election&&["S","K"].some(x=>D.city[S.city][S.players[x].persona][0].t<0),start=()=>{S=go({a:"next"},"h");const before={S:S.players.S.m.t,K:S.players.K.m.t};S=go({a:"go"},"h");if(S.phase==="vote"){go({a:"count"},"h");S=go({a:"close"},"h");}return before;};
-  for(let seed=1;seed<60;seed++){ev.length=0;go({a:"create",seed},"h");for(const[k,id]of[["tanya","T"],["shantha","S"],["kavya","K"],["manju","M"]])go({a:"join",name:id,persona:k},id);S=go({a:"next"},"h");if(hurts()){S=go({a:"go"},"h");break;}}
-  const q=S.players.S.cityT?"S":"K",lost=S.players[q].cityT,t=S.players[q].m.t;assert(lost>0);S=go({a:"shield",to:q},"M");assert.equal(S.players[q].m.t,t+lost,"a tip-off still works after the round starts");S=go({a:"shield",to:q==="S"?"K":"S"},"M");assert.equal(Object.keys(S.shield).length,1,"only one a round");
-  S=go({a:"ask",kind:"square",sq:"delivery",to:"M",price:1},"T");S=go({a:"ask",kind:"square",sq:"household",to:"S",price:2},"T");const x=Object.values(S.asks);assert.deepEqual(x.map(a=>a.status),["gone","open"],"a new request replaces the old one");
-  S=go({a:"answer",id:x[0].id,yes:true},"M");assert(!S.players.T.done.delivery,"the replaced one can't be accepted");S=go({a:"answer",id:x[1].id,yes:true},"S");assert(S.players.T.done.household);
-  S=go({a:"ask",kind:"square",sq:"delivery",to:"M",price:1},"T");S=go({a:"enough",on:true},"T");assert.equal(E.busy(S,S.players.T),undefined);assert(E.blocked(S,S.players.T));S=go({a:"enough"},"T");assert.equal(E.blocked(S,S.players.T),"");S=go({a:"enough",on:true},"T");
-  S=go({a:"again",seed:9},"h");assert.equal(S.round,1,"only once the day is over");
-  while(S.phase!=="end"){go({a:S.phase==="vote"?"count":"x"},"h");if(S.phase==="vote")S=go({a:"close"},"h");else S=go({a:{between:"next",news:"go",act:"bell"}[S.phase]},"h");if(S.phase==="act"&&S.round===2)assert.equal(S.players.T.enough,false,"reset each round");}
-  S=go({a:"again",seed:9},"T");assert.equal(S.phase,"end","only the host");S=go({a:"again",seed:9},"h");assert.equal(S.phase,"lobby");assert.deepEqual(S.order.map(i=>S.players[i].persona),["shantha","kavya","manju","tanya"]);assert(S.order.every(i=>!Object.keys(S.players[i].done).length));S=go({a:"next"},"h");S=go({a:"go"},"h");assert.equal(S.round,1);
+const fs = require("fs");
+const assert = require("assert");
+const D = require("../data.js");
+const E = require("../engine.js");
+const B = require("../bots.js");
+
+// 1. Exact data parity with sim/day-in-bengaluru-v3.json
+{
+  const v3 = JSON.parse(fs.readFileSync("sim/day-in-bengaluru-v3.json", "utf8"));
+  const cards = JSON.parse(fs.readFileSync("sim/cards.json", "utf8"));
+  assert.equal(D.rules.rounds, v3.rules.rounds);
+  assert.equal(D.rules.actionsPerRound, v3.rules.actions);
+  assert.equal(D.rules.moneyCap, null);
+  assert.equal(D.rules.timeBack, 0);
+  assert.equal(D.rules.energyBack, 0);
+  assert.deepEqual(D.rules.lifeRounds, v3.rules.life_rounds);
+  assert.equal(D.rules.policyAfter, v3.rules.policy_after);
+  assert.deepEqual(D.rules.tanyaCalls, v3.rules.tanya_calls);
+  assert.deepEqual(D.help, v3.help);
+  assert.deepEqual(D.city, cards.city);
+  assert.deepEqual(D.life, cards.life);
+  assert.deepEqual(D.policy, cards.policy);
+  assert.equal(D.rules.score, undefined, "no score block in v3");
+  assert.equal(D.rules.typical, undefined, "no typical block in v3");
+  for (const k of D.order) {
+    assert.deepEqual(D.personas[k].start, v3.personas[k].start);
+    assert.deepEqual(D.personas[k].trades, v3.personas[k].trades);
+    assert.equal(D.personas[k].tasks.length, 8);
+    for (let i = 0; i < 8; i++) {
+      const a = D.personas[k].tasks[i], b = v3.personas[k].tasks[i];
+      for (const f of ["id", "name", "goal", "stretch", "duty", "rounds", "ways"]) {
+        assert.deepEqual(a[f], b[f], `${k}.${b.id}.${f}`);
+      }
+    }
+  }
+  console.log("parity ok");
 }
-{ // fixes from the second playtest pack
-  const ev=[];let i=0,S;const go=(a,by)=>{ev.push({...a,by,u:"x"+i++,at:1});return S=E.replay(ev)};
-  const setup=seed=>{ev.length=0;go({a:"create",seed},"h");for(const[k,id]of[["tanya","T"],["shantha","S"],["kavya","K"],["manju","M"]])go({a:"join",name:id,persona:k},id);go({a:"next"},"h");go({a:"go"},"h");};
-  for(let seed=1;seed<40;seed++){setup(seed);assert(D.city[S.cityDeck[4]].election,"second vote is always in round 5");assert.equal(S.cityDeck.filter(c=>D.city[c].election).length,1);assert.equal(new Set(S.cityDeck).size,D.city.length);}
-  go({a:"ask",kind:"square",sq:"household",to:"S",price:1},"T");let x=Object.values(S.asks).pop(),m=S.players.T.m.m;go({a:"answer",id:x.id,want:1},"S");assert.equal(S.asks[x.id].status,"no","asking for no more than was offered is just a no");
-  go({a:"ask",kind:"square",sq:"household",to:"S",price:1},"T");x=Object.values(S.asks).pop();const ref=S.players.S.refused;go({a:"answer",id:x.id,want:3},"S");assert.equal(S.asks[x.id].status,"more");assert.equal(S.players.S.refused,ref,"a counter-offer is not a refusal");assert.equal(S.players.T.m.m,m,"no money moves yet");assert(!S.players.T.done.household);
-  go({a:"answer",id:x.id,yes:true},"S");assert(!S.players.T.done.household,"can't agree to a withdrawn price");go({a:"ask",kind:"square",sq:"household",to:"S",price:3},"T");x=Object.values(S.asks).pop();go({a:"answer",id:x.id,yes:true},"S");assert.equal(S.players.T.m.m,m-3);
-  // sitting out, loans after round 4, and people with nothing to give
-  let sat=0,late=0,cant=0;
-  for(let g=0;g<150;g++){setup(g+300);let n=0;while(S.phase!=="end"&&n++<60){if(S.phase==="vote"){go({a:S.vote.win===undefined?"count":"close"},"h");continue;}
-    if(S.phase==="act"){for(const id of["T","S","K","M"]){const p=()=>S.players[id];if(p().sit){if([2,4].includes(S.round)){sat++;assert.equal(p().life,null,"no hidden life card while sitting out");}continue;}if(p().life)go({a:"life",o:0},id);for(const q of["shift","papers","skill","reach","doctor","rent"])go({a:"tick",sq:q},id);}
-      const h=S.players.M;if(h.m.e<1&&!E.blocked(S,S.players.K)&&!S.players.K.done.delivery){go({a:"ask",kind:"square",sq:"delivery",to:"M",price:0},"K");const y=Object.values(S.asks).pop();if(y.status==="open"){go({a:"answer",id:y.id},"M");assert.equal(S.asks[y.id].status,"cant");cant++;}}}
-    if(S.phase==="news"&&S.round===5)for(const p of Object.values(S.players))if(p.dry){const k=p.dry[0];go({a:"dry",loan:true,k},p.id);assert.equal(S.players[p.id].m[k],3,"a loan offered after round 4 still works on the round 5 news screen");late++;}
-    go({a:{between:"next",news:"go",act:"bell"}[S.phase]},"h");}}
-  console.log("sat through a life round",sat,"late loans",late,"couldn't help",cant);assert(sat&&late&&cant);
+
+function makeRunner(seed = 1, qr = false) {
+  const ev = []; let i = 0, S;
+  const go = (a, by) => { ev.push({ ...a, by, u: "e" + i++, at: 1 }); return S = E.replay(ev); };
+  go({ a: "create", seed, qr }, "h");
+  for (const [k, id] of [["tanya", "T"], ["shantha", "S"], ["kavya", "K"], ["manju", "M"]]) go({ a: "join", name: id, persona: k }, id);
+  return { ev, go, state: () => S };
 }
-{ // third playtest: either laptop button settles "Laptop crash"
-  let hit=0;for(let seed=1;seed<400&&hit<6;seed++){const ev=[];let i=0,S;const go=(a,by)=>{ev.push({...a,by,u:"y"+i++,at:1});return S=E.replay(ev)};go({a:"create",seed},"h");for(const[k,id]of[["tanya","T"],["shantha","S"],["kavya","K"],["manju","M"]])go({a:"join",name:id,persona:k},id);for(const a of["next","go","bell","next","go"])go({a},"h");
-    const c=E.lifeCard(S.players.K);if(!c||!c.ask||!c.ask.laptop)continue;const kind=hit++%2?"laptop":"life",m=JSON.stringify(S.players.K.m);go({a:"ask",kind,to:"T"},"K");go({a:"answer",id:Object.keys(S.asks).pop(),yes:true},"T");assert(S.players.K.life.done,kind);assert(S.players.K.laptop,kind);assert.equal(JSON.stringify(S.players.K.m),m);assert.equal(E.blocked(S,S.players.K),"");}
-  assert(hit>=2);
+
+// 2. Round windows, two ways, diary lines, free trades, uncapped Money, no top-ups
+{
+  const r = makeRunner(7);
+  let S = r.go({ a: "next" }, "T"); assert.equal(S.phase, "lobby", "only host starts");
+  r.go({ a: "next" }, "h"); S = r.go({ a: "go" }, "h");
+  assert.equal(S.round, 1); assert.equal(S.phase, "act");
+
+  // Uncapped money: Tanya can gain above 10 (starts at 12, give/trade works with no 10 cap)
+  const tm0 = S.players.T.m.m;
+  S = r.go({ a: "give", to: "T", k: "m" }, "S");
+  if (S.players.S.m.m > 0 || tm0 >= 10) {
+    assert(S.players.T.m.m >= tm0, "money is not capped at 10");
+  }
+
+  // Round window enforcement: Tanya's pickup is Evening only (round 3)
+  S = r.go({ a: "tick", task: "pickup", way: 0 }, "T");
+  assert(!S.players.T.done.pickup, "cannot do Evening task in Morning");
+
+  // Free trade takes NO action
+  const acts0 = S.players.T.acts;
+  const m0 = S.players.T.m.m, t0 = S.players.T.m.t;
+  S = r.go({ a: "trade", i: 0 }, "T");
+  assert.equal(S.players.T.acts, acts0, "trade takes no action");
+  assert.equal(S.players.T.m.m, m0 - 2);
+  assert.equal(S.players.T.m.t, Math.min(10, t0 + 1));
+
+  // Solo task writes diary line and uses 1 action; undo restores completely
+  const snapK = JSON.stringify(S.players.K);
+  S = r.go({ a: "tick", task: "reach", way: 0 }, "K");
+  assert.equal(S.players.K.acts, 1);
+  assert(S.players.K.done.reach);
+  assert.equal(S.players.K.diary.length, 1);
+  assert(S.players.K.diary[0].text.includes("bus"));
+  S = r.go({ a: "undo" }, "K");
+  assert.equal(JSON.stringify(S.players.K), snapK, "undo restores completely");
 }
-{ // a balanced cast, and requests nobody closes
-  const ev=[];let i=0,S;const go=(a,by)=>{ev.push({...a,by,u:"z"+i++,at:1});return S=E.replay(ev)},per=()=>S.order.map(x=>S.players[x].persona).join();
-  go({a:"create",seed:3},"h");go({a:"join",name:"A"},"a");go({a:"persona",persona:"manju"},"a");assert.equal(S.players.a.persona,"manju","the first one in can choose freely");for(const x of["b","c","d"])go({a:"join",name:x},x);assert.equal(new Set(per().split(",")).size,4);
-  go({a:"persona",persona:"tanya"},"a");assert.equal(S.players.a.persona,"manju","can't take someone's place");go({a:"leave"},"b");go({a:"persona",persona:"tanya"},"a");assert.equal(S.players.a.persona,"tanya","an empty place is free to take");go({a:"join",name:"E",persona:"shantha"},"e");assert.equal(E.alive(S).filter(p=>p.persona==="shantha").length,2);go({a:"persona",persona:"manju"},"e");assert.equal(new Set(E.alive(S).map(p=>p.persona)).size,4,"doubles can move to the empty place");
-  go({a:"next"},"h");go({a:"go"},"h");go({a:"ask",kind:"square",sq:"household",to:"c",price:0},"e");const id=Object.keys(S.asks)[0];go({a:"expire",id},"c");assert.equal(S.asks[id].status,"open","only the host");go({a:"expire",id},"h");assert.equal(S.asks[id].status,"gone");
-  ev.length=0;go({a:"create",seed:3},"h");for(const[x,k]of[["a","tanya"],["b","tanya"],["c","shantha"],["d","kavya"]])go({a:"join",name:x,persona:k},x);let n=0;while(S.phase!=="end"&&n++<60)go({a:S.phase==="vote"?(S.vote.win===undefined?"count":"close"):{lobby:"next",between:"next",news:"go",act:"bell"}[S.phase]},"h");const was=per().split(",");go({a:"again",seed:4},"h");assert.equal(new Set(per().split(",")).size,4,"play again evens out the cast");assert(per().split(",").every((k,i)=>k!==was[i]),"and everyone is someone new");
+
+// 3. Help types: paid default price, counter-offer, chip, sign2 (2 different personas), 0 actions for helper
+{
+  const r = makeRunner(11);
+  r.go({ a: "next" }, "h"); let S = r.go({ a: "go" }, "h");
+
+  // Give Shantha extra money or check Kavya's referral (favour from Tanya)
+  const tActs = S.players.T.acts, tT = S.players.T.m.t;
+  S = r.go({ a: "ask", kind: "task", task: "form", way: 0, to: "T", price: 0 }, "K");
+  const refId = Object.keys(S.asks).pop();
+  S = r.go({ a: "answer", id: refId, yes: true }, "T");
+  assert(S.players.K.done.form, "referral completes internship form");
+  assert.equal(S.players.T.acts, tActs, "helping uses 0 actions");
+  assert.equal(S.players.T.m.t, Math.max(0, tT - 1), "referral costs Tanya 1 Time");
+  assert.equal(S.players.T.gave, 1);
+
+  // Manju's sign2 appeal: must be 2 DIFFERENT personas
+  S = r.go({ a: "ask", kind: "task", task: "appeal", way: 0, to: "T" }, "M");
+  let id1 = Object.keys(S.asks).pop();
+  S = r.go({ a: "answer", id: id1, yes: true }, "T");
+  assert(!S.players.M.done.appeal, "1 signature is not enough");
+  assert.equal(S.players.M.signers.appeal.length, 1);
+  // Asking Tanya again is rejected (same persona)
+  S = r.go({ a: "ask", kind: "task", task: "appeal", way: 0, to: "T" }, "M");
+  assert.equal(Object.values(S.asks).filter(x => x.status === "open").length, 0, "cannot ask same persona twice for sign2");
+  // Asking Kavya completes the appeal
+  S = r.go({ a: "ask", kind: "task", task: "appeal", way: 0, to: "K" }, "M");
+  let id2 = Object.keys(S.asks).pop();
+  S = r.go({ a: "answer", id: id2, yes: true }, "K");
+  assert(S.players.M.done.appeal, "2 different personas complete appeal");
+  assert.equal(S.players.M.diary.slice(-1)[0].text, "Two strangers signed my appeal. ID back.");
+
+  // Chip in: helper loses 1 Money, asker pays 1 Money base cost
+  S = r.go({ a: "give", to: "K", k: "m" }, "T");
+  const km0 = S.players.K.m.m, tm0 = S.players.T.m.m;
+  if (km0 >= 1 && tm0 >= 1) {
+    S = r.go({ a: "ask", kind: "task", task: "fee", way: 1, to: "T" }, "K");
+    const cid = Object.keys(S.asks).pop();
+    S = r.go({ a: "answer", id: cid, yes: true }, "T");
+    assert(S.players.K.done.fee, "chip in completes exam fee");
+    assert.equal(S.players.K.m.m, km0 - 1);
+    assert.equal(S.players.T.m.m, tm0 - 1);
+  }
 }
-{ // ties are drawn by lot, the same on every screen, and not always the first card
-  const firsts=new Set();for(let seed=1;seed<30;seed++){const ev=[];let i=0,S;const go=(a,by)=>{ev.push({...a,by,u:"tie"+i++,at:1});return S=E.replay(ev)};go({a:"create",seed},"h");for(const x of["a","b","c","d"])go({a:"join",name:x},x);for(const a of["next","go","bell","next","go","bell","next","go","bell"])go({a},"h");assert.equal(S.phase,"vote");const c=S.vote.cards;go({a:"vote",card:c[1]},"a");go({a:"vote",card:c[2]},"b");go({a:"count"},"h");assert.equal(S.vote.tied,2);assert(S.vote.win===c[1]||S.vote.win===c[2]);firsts.add(c.indexOf(S.vote.win));assert.equal(E.replay(ev).vote.win,S.vote.win);}
-  assert.equal(firsts.size,2);
+
+// 4. QR station gating (optional)
+{
+  const r = makeRunner(12, true);
+  r.go({ a: "next" }, "h"); let S = r.go({ a: "go" }, "h");
+  S = r.go({ a: "tick", task: "reach", way: 0 }, "K");
+  assert(!S.players.K.done.reach, "blocked until College scanned");
+  S = r.go({ a: "scan", station: "College" }, "K");
+  S = r.go({ a: "tick", task: "reach", way: 0 }, "K");
+  assert(S.players.K.done.reach, "unlocked after scanning College");
+}
+
+// 5. Tanya late calls (Midday & Evening), Policy vote after Midday, ties by lot, Night duties
+{
+  const r = makeRunner(20);
+  // R1
+  r.go({ a: "next" }, "h"); r.go({ a: "go" }, "h"); let S = r.go({ a: "bell" }, "h");
+  assert.equal(S.phase, "between");
+  // R2 (Midday) -> Tanya late calls + Policy vote
+  r.go({ a: "next" }, "h"); S = r.go({ a: "go" }, "h");
+  assert(S.players.T.life, "life card dealt at Midday");
+  const teBefore = S.players.T.m.e;
+  S = r.go({ a: "life", o: 0 }, "T");
+  const teAfterLife = S.players.T.m.e;
+  S = r.go({ a: "bell" }, "h");
+  assert.equal(S.phase, "vote", "policy vote opens after Midday");
+  assert.equal(S.players.T.m.e, Math.max(0, teAfterLife - 1), "Tanya loses 1 Energy after Midday (late calls)");
+  // Tie vote settled deterministically
+  const c = S.vote.cards;
+  r.go({ a: "vote", card: c[0] }, "T");
+  r.go({ a: "vote", card: c[1] }, "S");
+  S = r.go({ a: "count" }, "h");
+  assert.equal(S.vote.tied, 2);
+  assert.equal(E.replay(r.ev).vote.win, S.vote.win, "deterministic tie break");
+  S = r.go({ a: "close" }, "h");
+  assert.equal(S.phase, "between");
+  // R3 (Evening) -> Tanya late calls + Life card
+  r.go({ a: "next" }, "h"); S = r.go({ a: "go" }, "h");
+  assert(S.players.S.life, "life card dealt at Evening");
+  r.go({ a: "bell" }, "h");
+  // R4 (Night) -> Duties checked at end
+  r.go({ a: "next" }, "h"); S = r.go({ a: "go" }, "h");
+  const ksBefore = S.players.K.m.s;
+  S = r.go({ a: "bell" }, "h");
+  assert.equal(S.phase, "end");
+  assert(S.players.K.log.some(l => l.why === "Undone duty: Pay the exam fee"), "Kavya undone duty applied");
+  assert(S.players.M.log.some(l => l.why === "Undone duty: Swap the battery"), "Manju battery duty applied");
+  assert(S.players.M.log.some(l => l.why === "Undone duty: Appeal a blocked ID"), "Manju appeal duty applied");
+  assert.equal(E.outcome(S.players.K).finished, false);
+  // Rotate personas cleanly on Play again
+  const before = S.order.map(id => S.players[id].persona);
+  S = r.go({ a: "again", seed: 21 }, "h");
+  assert.equal(S.phase, "lobby");
+  assert.deepEqual(S.order.map(id => S.players[id].persona), ["shantha", "kavya", "manju", "tanya"]);
+  assert(S.order.every(id => S.players[id].diary.length === 0));
+  assert.notDeepEqual(S.order.map(id => S.players[id].persona), before);
+}
+
+// 6. Full 4-player and 8-player JS bot simulation (sanity + replay determinism)
+function simGame(n, seed) {
+  const ev = []; let u = 0;
+  const push = (a, by) => ev.push({ ...a, by, u: "s" + u++, at: 1 });
+  push({ a: "create", seed }, "h");
+  for (let i = 0; i < n; i++) push({ a: "join", name: "P" + i }, "p" + i);
+  let S = E.replay(ev), guard = 0;
+  while (S.phase !== "end") {
+    assert(guard++ < 600, "stuck " + S.phase + " r" + S.round);
+    let idle = 0;
+    while (idle < 2 && guard++ < 600) {
+      let did = false;
+      for (let i = 0; i < n; i++) {
+        const m = B.move(S, "p" + i);
+        if (m) {
+          push(m, "p" + i);
+          S = E.replay(ev);
+          did = true;
+          for (const p of Object.values(S.players)) {
+            assert(p.m.t >= 0 && p.m.t <= 10);
+            assert(p.m.e >= 0 && p.m.e <= 10);
+            assert(p.m.s >= 0 && p.m.s <= 10);
+            assert(p.m.m >= 0 && Number.isInteger(p.m.m));
+            assert(p.acts <= D.rules.actionsPerRound);
+          }
+        }
+      }
+      if (!did) idle++;
+    }
+    const a = { lobby: "next", between: "next", news: "go", act: "bell", vote: S.vote && S.vote.win === undefined ? "count" : "close" }[S.phase];
+    push({ a }, "h");
+    S = E.replay(ev);
+  }
+  assert.equal(JSON.stringify(E.replay(ev)), JSON.stringify(S), "replay deterministic");
+  return S;
+}
+
+for (const n of [4, 8]) {
+  const stats = {};
+  const G = 80;
+  for (let g = 0; g < G; g++) {
+    const S = simGame(n, g * 13 + n);
+    for (const p of Object.values(S.players)) {
+      const o = E.outcome(p);
+      const s = stats[p.persona] = stats[p.persona] || { n: 0, fin: 0, str: 0, tasks: 0, loans: 0, gave: 0 };
+      s.n++; if (o.finished) s.fin++; if (o.stretchDone) s.str++;
+      s.tasks += o.tasksDone; if (p.loan) s.loans++; s.gave += o.gave;
+    }
+  }
+  console.log(`${n}p (${G} games): ` + D.order.map(k => {
+    const s = stats[k];
+    return `${k} fin=${Math.round(100 * s.fin / s.n)}% str=${Math.round(100 * s.str / s.n)}% tasks=${(s.tasks / s.n).toFixed(1)} loan=${Math.round(100 * s.loans / s.n)}%`;
+  }).join(" | "));
 }
 console.log("ok");

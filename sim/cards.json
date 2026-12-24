@@ -1,0 +1,1064 @@
+{
+ "city": [
+  {
+   "n": "Silk Board Special",
+   "x": "A 2 km stretch takes an hour.",
+   "tanya": [
+    {
+     "t": -2
+    },
+    "stuck, on calls"
+   ],
+   "shantha": [
+    {
+     "t": -1
+    }
+   ],
+   "kavya": [
+    {
+     "t": -1
+    }
+   ],
+   "manju": [
+    {
+     "t": -1
+    }
+   ]
+  },
+  {
+   "n": "Rain surge 2.5×",
+   "x": "A sudden downpour. Cab prices surge and orders spike.",
+   "tanya": [
+    {
+     "m": -1
+    },
+    "pays the surge"
+   ],
+   "shantha": [
+    {
+     "t": -2
+    },
+    "bus late, wades home"
+   ],
+   "kavya": [
+    {
+     "t": -1
+    }
+   ],
+   "manju": [
+    {
+     "m": 2,
+     "s": -1,
+     "e": -1
+    },
+    "soaked, busy"
+   ]
+  },
+  {
+   "n": "Everything costs more",
+   "x": "Vegetables, fuel and rent are up again.",
+   "tanya": [
+    {}
+   ],
+   "shantha": [
+    {
+     "m": -1
+    }
+   ],
+   "kavya": [
+    {
+     "m": -1
+    }
+   ],
+   "manju": [
+    {
+     "m": -1
+    },
+    "fuel, charging"
+   ]
+  },
+  {
+   "n": "New AI tool rollout",
+   "x": "Companies say AI will now handle testing and support.",
+   "tanya": [
+    {
+     "s": -1,
+     "e": -1
+    },
+    "reorg talk"
+   ],
+   "shantha": [
+    {}
+   ],
+   "kavya": [
+    {
+     "s": -1
+    },
+    "fewer entry jobs"
+   ],
+   "manju": [
+    {}
+   ]
+  },
+  {
+   "n": "VVIP convoy",
+   "x": "Roads sealed for two hours.",
+   "tanya": [
+    {
+     "t": -1
+    }
+   ],
+   "shantha": [
+    {
+     "t": -1,
+     "m": -1
+    },
+    "late, pay docked"
+   ],
+   "kavya": [
+    {
+     "t": -1
+    }
+   ],
+   "manju": [
+    {
+     "t": -1,
+     "m": -1
+    },
+    "missed orders"
+   ]
+  },
+  {
+   "n": "Auto and cab strike",
+   "x": "No autos or cabs today.",
+   "tanya": [
+    {
+     "t": -1,
+     "m": -1
+    }
+   ],
+   "shantha": [
+    {
+     "t": -1
+    }
+   ],
+   "kavya": [
+    {
+     "t": -1
+    }
+   ],
+   "manju": [
+    {
+     "m": 2
+    },
+    "bike-taxi demand"
+   ]
+  },
+  {
+   "n": "Bandh",
+   "x": "Shops shut; buses stay off the road.",
+   "tanya": [
+    {
+     "t": 1
+    },
+    "works from home"
+   ],
+   "shantha": [
+    {
+     "m": -1
+    },
+    "homes cancel"
+   ],
+   "kavya": [
+    {
+     "t": 2
+    },
+    "college shut"
+   ],
+   "manju": [
+    {
+     "m": -2,
+     "s": -1
+    }
+   ]
+  },
+  {
+   "n": "Water tanker prices double",
+   "x": "The borewells are dry again.",
+   "tanya": [
+    {
+     "m": -1
+    },
+    "society pays more"
+   ],
+   "shantha": [
+    {
+     "t": -2,
+     "e": -1
+    },
+    "queue at the tap"
+   ],
+   "kavya": [
+    {
+     "t": -1
+    }
+   ],
+   "manju": [
+    {
+     "m": -1
+    }
+   ]
+  },
+  {
+   "n": "Heatwave and power cuts",
+   "x": "38°C and four hours without power.",
+   "tanya": [
+    {
+     "m": -1
+    },
+    "inverter"
+   ],
+   "shantha": [
+    {
+     "e": -1
+    }
+   ],
+   "kavya": [
+    {
+     "e": -1
+    },
+    "studies in the dark"
+   ],
+   "manju": [
+    {
+     "e": -2
+    },
+    "no shade, no water stops"
+   ]
+  },
+  {
+   "n": "Tech layoffs",
+   "x": "A big IT firm's headcount falls by 23,000+ in a year.",
+   "tanya": [
+    {
+     "s": -2
+    }
+   ],
+   "shantha": [
+    {
+     "m": -1
+    },
+    "an employer cuts help"
+   ],
+   "kavya": [
+    {
+     "s": -1
+    },
+    "placements frozen"
+   ],
+   "manju": [
+    {
+     "m": -1
+    },
+    "fewer tech-park orders"
+   ]
+  },
+  {
+   "n": "Platform cuts per-order pay",
+   "x": "The app changes its payout formula overnight.",
+   "tanya": [
+    {}
+   ],
+   "shantha": [
+    {}
+   ],
+   "kavya": [
+    {}
+   ],
+   "manju": [
+    {
+     "m": -2
+    }
+   ]
+  },
+  {
+   "n": "Dengue season",
+   "x": "Every second office has someone down with fever.",
+   "tanya": [
+    {
+     "e": -1
+    },
+    "paid sick leave"
+   ],
+   "shantha": [
+    {
+     "e": -1,
+     "m": -1
+    },
+    "no sick pay"
+   ],
+   "kavya": [
+    {
+     "e": -1
+    }
+   ],
+   "manju": [
+    {
+     "e": -1,
+     "m": -1
+    },
+    "no sick pay"
+   ]
+  },
+  {
+   "n": "Same road dug up again",
+   "x": "Third time this year.",
+   "tanya": [
+    {
+     "t": -1
+    }
+   ],
+   "shantha": [
+    {
+     "t": -1
+    }
+   ],
+   "kavya": [
+    {
+     "t": -1
+    }
+   ],
+   "manju": [
+    {
+     "s": -1,
+     "e": -1
+    }
+   ]
+  },
+  {
+   "n": "New Metro line opens",
+   "x": "A new stretch opens to the public.",
+   "tanya": [
+    {},
+    "drives"
+   ],
+   "shantha": [
+    {
+     "t": 1
+    }
+   ],
+   "kavya": [
+    {
+     "t": 2
+    }
+   ],
+   "manju": [
+    {}
+   ]
+  },
+  {
+   "n": "Festival rush",
+   "x": "Dasara week: orders, bonuses and packed buses.",
+   "tanya": [
+    {
+     "m": -2,
+     "t": 1
+    }
+   ],
+   "shantha": [
+    {
+     "m": 1,
+     "e": -2
+    },
+    "festival cleaning, bonus"
+   ],
+   "kavya": [
+    {
+     "t": 1
+    },
+    "holidays"
+   ],
+   "manju": [
+    {
+     "m": 2,
+     "e": -2
+    }
+   ]
+  },
+  {
+   "n": "Election announced",
+   "x": "Ward elections are called, so the whole room votes on one change for the city next.",
+   "election": true
+  }
+ ],
+ "life": {
+  "tanya": [
+   {
+    "n": "Just one quick call",
+    "x": "At 9:45 pm. It is never quick.",
+    "o": [
+     {
+      "d": {
+       "e": -1,
+       "t": -1
+      }
+     }
+    ]
+   },
+   {
+    "n": "Meets expectations",
+    "x": "Review season. Growth is slow with so many layers above you.",
+    "o": [
+     {
+      "d": {
+       "s": -1
+      }
+     }
+    ]
+   },
+   {
+    "n": "Daycare closes at 7",
+    "x": "The release is running late.",
+    "o": [
+     {
+      "l": "Pick her up yourself",
+      "d": {
+       "t": -2
+      }
+     }
+    ],
+    "ask": {
+     "who": [
+      "shantha"
+     ],
+     "l": "Ask a Shantha to pick up your daughter",
+     "price": 2,
+     "helper": {
+      "t": -1
+     }
+    }
+   },
+   {
+    "n": "Parents unwell in Pune",
+    "x": "You book a flight for the weekend.",
+    "o": [
+     {
+      "d": {
+       "m": -2,
+       "t": -2
+      }
+     }
+    ]
+   },
+   {
+    "n": "Cook quits",
+    "x": "Nobody to cook this week.",
+    "o": [
+     {
+      "l": "Cook it yourself",
+      "d": {
+       "t": -2
+      }
+     }
+    ],
+    "ask": {
+     "who": [
+      "shantha"
+     ],
+     "l": "Hire a Shantha",
+     "price": 2,
+     "helper": {
+      "e": -2
+     }
+    }
+   },
+   {
+    "n": "Recruiter DM",
+    "x": "A bigger role, but you would start over.",
+    "o": [
+     {
+      "l": "Ignore it",
+      "d": {}
+     },
+     {
+      "l": "Interview",
+      "d": {
+       "s": 1,
+       "m": 1,
+       "e": -2
+      }
+     }
+    ]
+   },
+   {
+    "n": "Rain surge, again",
+    "x": "You barely notice.",
+    "o": [
+     {
+      "d": {
+       "m": -1
+      }
+     }
+    ]
+   },
+   {
+    "n": "Reorg rumours",
+    "x": "Mid-level roles are being cut.",
+    "o": [
+     {
+      "d": {
+       "s": -1,
+       "e": -1
+      }
+     }
+    ]
+   }
+  ],
+  "shantha": [
+   {
+    "n": "Employer family away",
+    "x": "They are abroad for a month: no pay for those days.",
+    "o": [
+     {
+      "l": "Lose the pay",
+      "d": {
+       "m": -2
+      }
+     }
+    ],
+    "ask": {
+     "who": [
+      "tanya"
+     ],
+     "l": "Ask a Tanya to hire you for now",
+     "helper": {
+      "m": -2
+     }
+    }
+   },
+   {
+    "n": "Child has a fever",
+    "x": "Someone has to stay home.",
+    "o": [
+     {
+      "l": "Stay home: wage cut",
+      "d": {
+       "m": -1
+      }
+     },
+     {
+      "l": "Go to work: worry",
+      "d": {
+       "s": -1
+      }
+     }
+    ]
+   },
+   {
+    "n": "New gate app",
+    "x": "The society wants your ID uploaded to an app before you can enter.",
+    "o": [
+     {
+      "l": "Work it out alone",
+      "d": {
+       "t": -1
+      }
+     }
+    ],
+    "ask": {
+     "who": [
+      "kavya",
+      "tanya"
+     ],
+     "l": "Ask a Kavya or a Tanya to set it up"
+    }
+   },
+   {
+    "n": "Water day",
+    "x": "The tap in your area runs only at 5 am.",
+    "o": [
+     {
+      "d": {
+       "t": -1,
+       "e": -1
+      }
+     }
+    ]
+   },
+   {
+    "n": "Festival bonus",
+    "x": "One family gives a month's extra pay.",
+    "o": [
+     {
+      "d": {
+       "m": 2
+      }
+     }
+    ]
+   },
+   {
+    "n": "Extra work, same pay",
+    "x": "Guests are coming. Can you also clean the balcony?",
+    "o": [
+     {
+      "l": "Clean it",
+      "d": {
+       "e": -2
+      }
+     },
+     {
+      "l": "Refuse: you might lose the house",
+      "d": {
+       "s": -1
+      }
+     }
+    ]
+   },
+   {
+    "n": "Savings group pays out",
+    "x": "Your women's savings circle pays out this month.",
+    "o": [
+     {
+      "d": {
+       "m": 2
+      }
+     }
+    ]
+   },
+   {
+    "n": "Bus skips your stop",
+    "x": "It is packed. You walk.",
+    "o": [
+     {
+      "d": {
+       "t": -1,
+       "e": -1
+      }
+     }
+    ]
+   }
+  ],
+  "kavya": [
+   {
+    "n": "Referred by?",
+    "x": "The internship form asks who referred you.",
+    "o": [
+     {
+      "l": "Leave it blank",
+      "d": {
+       "s": -1
+      }
+     }
+    ],
+    "ask": {
+     "who": [
+      "tanya"
+     ],
+     "l": "Ask a Tanya to refer you",
+     "get": {
+      "s": 1
+     }
+    }
+   },
+   {
+    "n": "Laptop crash",
+    "x": "Assignment due at midnight; the family laptop won't start.",
+    "o": [
+     {
+      "l": "Use a cyber café",
+      "d": {
+       "t": -2,
+       "m": -1
+      }
+     }
+    ],
+    "ask": {
+     "who": [
+      "tanya"
+     ],
+     "l": "Borrow a Tanya's laptop",
+     "laptop": true
+    }
+   },
+   {
+    "n": "Exam fee due",
+    "x": "The fee is due this week.",
+    "o": [
+     {
+      "l": "Pay it",
+      "d": {
+       "m": -2
+      }
+     }
+    ],
+    "ask": {
+     "who": [
+      "tanya",
+      "shantha",
+      "kavya",
+      "manju"
+     ],
+     "l": "Ask someone to chip in half",
+     "helper": {
+      "m": -1
+     },
+     "get": {
+      "m": -1
+     }
+    }
+   },
+   {
+    "n": "Dark road home",
+    "x": "The last stretch has no working streetlight.",
+    "o": [
+     {
+      "l": "Walk it",
+      "d": {
+       "s": -1
+      }
+     },
+     {
+      "l": "Take an auto",
+      "d": {
+       "m": -1
+      }
+     }
+    ]
+   },
+   {
+    "n": "Extra posts for the café",
+    "x": "Three more posts this week.",
+    "o": [
+     {
+      "d": {
+       "m": 2,
+       "t": -1
+      }
+     }
+    ]
+   },
+   {
+    "n": "Family needs you",
+    "x": "Your mother's shift changed. You collect your brother from school.",
+    "o": [
+     {
+      "d": {
+       "t": -2
+      }
+     }
+    ]
+   },
+   {
+    "n": "Scholarship comes through",
+    "x": "The state scholarship is finally credited.",
+    "o": [
+     {
+      "d": {
+       "m": 3
+      }
+     }
+    ]
+   },
+   {
+    "n": "The café tries an AI tool",
+    "x": "It writes the captions now.",
+    "o": [
+     {
+      "d": {
+       "m": -1
+      }
+     }
+    ]
+   }
+  ],
+  "manju": [
+   {
+    "n": "Battery dies mid-shift",
+    "x": "The swap station has no charged batteries.",
+    "o": [
+     {
+      "l": "Wait",
+      "d": {
+       "t": -2
+      }
+     },
+     {
+      "l": "Pay for a lift",
+      "d": {
+       "m": -2
+      }
+     }
+    ]
+   },
+   {
+    "n": "Gate trouble",
+    "x": "Security won't let you in and the customer isn't answering.",
+    "o": [
+     {
+      "d": {
+       "t": -1,
+       "e": -1
+      }
+     }
+    ]
+   },
+   {
+    "n": "Wrong pin-drop",
+    "x": "The pin is 2 km off, and the customer speaks a language you only half know.",
+    "o": [
+     {
+      "l": "Find it yourself",
+      "d": {
+       "t": -1
+      }
+     }
+    ],
+    "ask": {
+     "who": [
+      "tanya",
+      "shantha",
+      "kavya",
+      "manju"
+     ],
+     "l": "Ask anyone to translate"
+    }
+   },
+   {
+    "n": "ID blocked",
+    "x": "A customer blames you for the restaurant's delay. The app blocks you.",
+    "o": [
+     {
+      "l": "Accept it",
+      "d": {
+       "m": -2
+      }
+     }
+    ],
+    "ask": {
+     "who": [
+      "tanya",
+      "shantha",
+      "kavya"
+     ],
+     "l": "Get two different personas to sign your appeal",
+     "need": 2
+    }
+   },
+   {
+    "n": "Late-night order, double pay",
+    "x": "11 pm, to an area you don't know.",
+    "o": [
+     {
+      "l": "Decline: streak broken",
+      "d": {
+       "m": -1
+      }
+     },
+     {
+      "l": "Take it",
+      "d": {
+       "m": 3,
+       "s": -2
+      }
+     }
+    ]
+   },
+   {
+    "n": "Rider group tip",
+    "x": "Someone posts which underpasses are flooded. Every other Manju gains 1 Time too.",
+    "o": [
+     {
+      "d": {
+       "t": 1
+      }
+     }
+    ],
+    "twins": {
+     "t": 1
+    }
+   },
+   {
+    "n": "Restaurant rush",
+    "x": "Twenty minutes waiting at the counter.",
+    "o": [
+     {
+      "d": {
+       "t": -2
+      }
+     }
+    ]
+   },
+   {
+    "n": "Kind customer",
+    "x": "A tip and a glass of water at the door.",
+    "o": [
+     {
+      "d": {
+       "m": 1,
+       "e": 1
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "policy": [
+  {
+   "n": "Rest stops for riders: shade, water, toilets",
+   "who": "City budget and platforms",
+   "shantha": {
+    "e": 1
+   },
+   "manju": {
+    "e": 2
+   }
+  },
+  {
+   "n": "Gig workers' welfare fund",
+   "who": "A small levy on platform payouts",
+   "tanya": {
+    "m": -1
+   },
+   "manju": {
+    "s": 2,
+    "m": 1
+   }
+  },
+  {
+   "n": "Contracts and a weekly day off for domestic workers",
+   "who": "Employers",
+   "tanya": {
+    "m": -1
+   },
+   "shantha": {
+    "m": 2,
+    "s": 1
+   }
+  },
+  {
+   "n": "Cap rental deposits at two months",
+   "who": "Landlords",
+   "shantha": {
+    "m": 1
+   },
+   "manju": {
+    "m": 1
+   }
+  },
+  {
+   "n": "Feeder buses to every Metro station",
+   "who": "City budget",
+   "shantha": {
+    "t": 1
+   },
+   "kavya": {
+    "t": 1
+   },
+   "lasts": {
+    "reach": {
+     "t": -1
+    }
+   },
+   "says": "From now on, getting to work or college costs 1 less Time."
+  },
+  {
+   "n": "Cheaper Metro for students and low-wage workers",
+   "who": "State budget",
+   "shantha": {
+    "m": 1
+   },
+   "kavya": {
+    "m": 2
+   }
+  },
+  {
+   "n": "Desilt the stormwater drains",
+   "who": "City budget (other works wait)",
+   "tanya": {
+    "s": 1
+   },
+   "shantha": {
+    "s": 1
+   },
+   "kavya": {
+    "s": 1
+   },
+   "manju": {
+    "s": 1
+   }
+  },
+  {
+   "n": "Streetlights and night buses",
+   "who": "City budget",
+   "shantha": {
+    "s": 2
+   },
+   "kavya": {
+    "s": 2
+   },
+   "manju": {
+    "s": 1
+   },
+   "lasts": {
+    "safe": {
+     "s": -1
+    }
+   },
+   "says": "From now on, getting home after dark costs 1 less Safety."
+  },
+  {
+   "n": "Ward creches open till 8 pm",
+   "who": "City budget and employers",
+   "tanya": {
+    "t": 2
+   },
+   "shantha": {
+    "t": 2
+   }
+  },
+  {
+   "n": "Free parks and libraries, open late",
+   "who": "City budget",
+   "shantha": {
+    "e": 1
+   },
+   "kavya": {
+    "e": 1
+   },
+   "manju": {
+    "e": 1
+   }
+  },
+  {
+   "n": "AI reskilling fund",
+   "who": "A levy on large IT firms",
+   "tanya": {
+    "s": 1
+   },
+   "kavya": {
+    "s": 1
+   }
+  },
+  {
+   "n": "Cap water-tanker prices",
+   "who": "Tanker operators",
+   "shantha": {
+    "m": 1,
+    "t": 1
+   },
+   "kavya": {
+    "m": 1
+   },
+   "manju": {
+    "m": 1
+   },
+   "lasts": {
+    "water": {
+     "t": -1,
+     "m": -1
+    }
+   },
+   "says": "From now on, fetching water costs less."
+  }
+ ]
+}
