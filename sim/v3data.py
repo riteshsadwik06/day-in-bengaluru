@@ -97,7 +97,7 @@ P = {
        ("A full shift", {"t": -2, "e": -1, "m": 2}, "Four hours at the café counter."),
        ("Post from home", {"t": -1, "m": 1}, "Did the café's posts from home.")]),
     dict(id="fee", name="Pay the exam fee", duty=dict(s=-2), ways=[
-       ("Pay it", {"m": -2}, "Paid the exam fee, and felt it."),
+       ("Pay it", {"m": -2}, "Paid the exam fee."),
        ("Ask someone to chip in", {"m": -1}, "Someone chipped in half. I'll pay them back.", "chip")]),
    ]),
  "manju": dict(name="Manju", type="Gig worker", start=dict(t=4, m=3, e=7, s=3),

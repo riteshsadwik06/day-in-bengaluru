@@ -19,10 +19,10 @@ const STORY = ((DATA, T, E) => {
   function bell(s) {
     const a = P[s.persona].after, notes = [], hit = (d, why) => { const r = apply(s, d); if (size(part(r, -1)) + size(part(r, 1))) notes.push([why, r]); };
     if (a && a.rounds.includes(s.round)) hit(a.change, a.why);
-    if (s.loan && s.loan < s.round) hit({ m: -R.loanCost }, "The loan app");
+    if (s.loan && s.loan < s.round) hit({ m: -R.loanCost }, "Loan repayment");
     if (s.round === R.rounds) {
-      for (const t of P[s.persona].tasks) if (t.duty && !s.done[t.id]) hit(t.duty, `Left undone: ${t.name}`);
-      for (const k of K) if (s.m[k] === 0) for (const [l, d] of P[s.persona].trades) if ((d[k] || 0) > 0 && K.every(y => (d[y] || 0) >= 0 || s.m[y] + d[y] >= 1)) { hit(d, `One last trade: ${l}`); break; }
+      for (const t of P[s.persona].tasks) if (t.duty && !s.done[t.id]) hit(t.duty, `Duty not done: ${t.name}`);
+      for (const k of K) if (s.m[k] === 0) for (const [l, d] of P[s.persona].trades) if ((d[k] || 0) > 0 && K.every(y => (d[y] || 0) >= 0 || s.m[y] + d[y] >= 1)) { hit(d, `Automatic trade at the end of Night: ${l}`); break; }
     }
     s.notes = notes;
   }
@@ -55,19 +55,19 @@ const STORY = ((DATA, T, E) => {
         if (!x.code) return add("way" + i, x.label, x.pay, x.get);
         if (["chip", "sign2"].includes(x.code)) { if (b.tried === undefined) add("way" + i, x.label, x.pay, x.get, { maybe: 1 }); return; }
         const g = going(x.code);
-        [...new Set([0, g, g + 1])].filter(n => n > (b.tried ?? -1)).forEach(n => add(`way${i}:${n}`, `${x.label}: ${n ? `offer ${n} Money` : "ask it as a favour"}`, sum(x.pay, n ? { m: n } : {}), x.get, { maybe: chance(x.code, n) < 1 }));
+        [...new Set([0, g, g + 1])].filter(n => n > (b.tried ?? -1)).forEach(n => add(`way${i}:${n}`, `${x.label}: ${n ? `offer ₹${n}` : "ask as a favour"}`, sum(x.pay, n ? { m: n } : {}), x.get, { maybe: chance(x.code, n) < 1 }));
       });
-      add("skip", "Leave it undone", {}, {}, { soft: 1, note: t.duty ? "It will cost you tonight" : "" });
+      add("skip", "Don't do this", {}, {}, { soft: 1, note: t.duty ? `If you don't, you lose ${K.filter(k => t.duty[k]).map(k => k === "m" ? `₹${-t.duty[k]}` : `${-t.duty[k]} ${M[k]}`).join(" and ")} at the end of Night` : "" });
     }
     if (b.k === "asked") {
       const h = Object.values(DATA.help).find(x => x.by === s.persona), g = h.price.m || 0;
-      add("yes", g ? `Say yes, for ${g} Money` : "Say yes, as a favour", h.cost, g ? { m: g } : {}); add("more", `Ask for ${g + 1} Money`, h.cost, { m: g + 1 }, { maybe: 1 }); add("no", "Say no", {}, {}, { soft: 1 });
+      add("yes", g ? `Say yes, for ₹${g}` : "Say yes, as a favour", h.cost, g ? { m: g } : {}); add("more", `Ask for ₹${g + 1}`, h.cost, { m: g + 1 }, { maybe: 1 }); add("no", "Say no", {}, {}, { soft: 1 });
     }
     if (b.k === "life") {
-      const c = b.c; c.o.forEach((x, i) => o.push({ id: "life" + i, l: x.l || (K.some(k => x.d[k] > 0) ? "Good" : "Get through it"), pay: part(x.d, -1), get: part(x.d, 1), force: 1 }));
+      const c = b.c; c.o.forEach((x, i) => o.push({ id: "life" + i, l: x.l || "OK", pay: part(x.d, -1), get: part(x.d, 1), force: 1 }));
       if (c.ask && !b.tried) add("help", c.ask.l, c.ask.price ? { m: c.ask.price } : {}, c.ask.get, { maybe: 1 });
     }
-    if (b.k === "dry") { b.m.forEach(k => add("loan" + k, `Take a loan on the app: ${R.loanGives} ${M[k]} now`, {}, { [k]: R.loanGives }, { note: `You only get one. Then lose ${R.loanCost} Money after every part of the day` })); add("stop", "Carry on with nothing left", {}, {}, { note: "If it's still at 0 at midnight, you won't have finished your day" }); }
+    if (b.k === "dry") { b.m.forEach(k => add("loan" + k, `Take a loan`, {}, { [k]: R.loanGives }, { note: `One per game. You lose ₹${R.loanCost} after every later round` })); add("stop", "Don't take a loan", {}, {}, { note: "If a meter is still at 0 when Night ends, you won't finish your day" }); }
     if (b.k === "vote") b.cards.forEach((c, i) => o.push({ id: "vote" + i, l: c.n, pay: {}, get: {}, note: "Who pays: " + c.who, mine: c[s.persona] || {} }));
     // trades cost no time in the day; offer them when they could matter
     if (["task", "asked", "life", "dry"].includes(b.k) && (b.k === "dry" || o.some(x => x.off) || K.some(k => s.m[k] <= 1))) P[s.persona].trades.forEach(([l, d], i) => { if (E.can(s, part(d, -1))) o.push({ id: "trade" + i, l, pay: part(d, -1), get: part(d, 1), aside: 1 }); });
@@ -91,7 +91,7 @@ const STORY = ((DATA, T, E) => {
         if (x.code) {
           const h = E.helpInfo(x.code), any = h.by === "any"; who = any ? null : h.by;
           if (Math.random() >= chance(x.code, n || 0)) { b.tried = n || 0; s.out = { text: pick(any ? T.many.no : T.lines[who].no), d: {}, who, again: true }; return s; }
-          s.got++; const said = pick(any ? T.many.yes : T.lines[who].yes); if (!any) other = { k: who, text: n ? `${P[who].name} gained ${n} Money for it.` : `${P[who].name} did it for nothing.`, pay: h.cost, side: 1 };
+          s.got++; const said = pick(any ? T.many.yes : T.lines[who].yes); if (!any) other = { k: who, text: n ? `${P[who].name} was paid ₹${n}.` : `${P[who].name} did it for free.`, pay: h.cost, side: 1 };
           s.say = said;
         } else other = elsewhere(s);
         d = sum(neg(o.pay), o.get); text = finish(s, t, w); diary = true;
@@ -100,15 +100,15 @@ const STORY = ((DATA, T, E) => {
     if (b.k === "asked") { who = b.a[0]; if (id === "no") { text = T.askedNo; s.refused++; } else if (id === "more" && Math.random() > .6) { text = T.haggle[1]; s.refused++; } else { d = sum(neg(o.pay), o.get); text = (id === "more" ? T.haggle[0] + " " : "") + b.a[2]; s.gave++; } }
     if (b.k === "life") {
       if (id === "help") { who = pick(b.c.ask.who); if (Math.random() < .65) { d = sum(neg(o.pay), o.get); s.got++; text = pick(T.lines[who].yes); } else { b.tried = 1; s.out = { text: pick(T.lines[who].no), d: {}, who, again: true }; return s; } }
-      else { d = sum(neg(o.pay), o.get); text = K.some(k => d[k] > 0) && !K.some(k => d[k] < 0) ? "A bit of luck. You don't get many." : "You get through it. Nobody will ask about it tomorrow."; }
+      else { d = sum(neg(o.pay), o.get); text = K.some(k => d[k] > 0) && !K.some(k => d[k] < 0) ? "Some good news today." : "You deal with it and carry on."; }
     }
     // a card about something already on the list settles that too
     if (b.k === "life") {
       const x = E.sameThing(s, b.c), t = x && x.task && task(s, x.task);
       if (t && !s.done[t.id]) { const l = id === "help" ? x.ask : x.ways[+id.slice(4)] || x.ways[0]; s.done[t.id] = { wi: 0, round: s.round, diary: l }; s.diary.push({ r: s.round, name: t.name, text: l }); s.left = s.left.filter(i => i !== t.id); s.queue = s.queue.filter(q => q.id !== t.id); }
     }
-    if (b.k === "dry") { if (id.startsWith("loan")) { s.loan = s.round; d = o.get; text = "The money lands in eleven seconds. The reminders start in an hour."; } else text = "You keep going. People do."; }
-    if (b.k === "vote") { const c = b.cards[+id.slice(4)]; d = c[s.persona] || {}; s.policy = c; text = "You get your way, and it happens. Here's what it did."; }
+    if (b.k === "dry") { if (id.startsWith("loan")) { s.loan = s.round; d = o.get; text = "You take the loan. You'll lose ₹1 after every later round."; } else text = "You carry on without a loan."; }
+    if (b.k === "vote") { const c = b.cards[+id.slice(4)]; d = c[s.persona] || {}; s.policy = c; text = "Your choice goes ahead. This is what it does for each persona."; }
     s.out = { text, said: s.say || "", d: apply(s, d), other, who, diary, vote: b.k === "vote" ? s.policy : null }; s.say = ""; return s;
   }
   const outcome = s => E.outcome(s);

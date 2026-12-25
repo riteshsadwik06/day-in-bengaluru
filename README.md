@@ -1,8 +1,8 @@
 # A Day in Bengaluru
 
-**Play in a room** (v3: Goals, Tasks and Trades) is the group game. Players use their phones to track meters, pick between two ways of doing each task, trade, ask for help, preview policy options privately, and write a day's diary. The facilitator's laptop or projector shows the City card, live board, corner vote, and gallery-walk end screen, with no points or leaderboard during play. No app to install and no player sign-in.
+**Play in a room** (v3: Goals, Tasks and Trades) is the group game. Players use their phones to track meters, pick between two ways of doing each task, trade, ask for help, preview policy options privately, and write a day's diary. The host's laptop or projector shows the City card, live board, corner vote, and gallery-walk end screen, with no points or leaderboard during play. No app to install and no player sign-in.
 
-**Live the day** is the standalone solo story for one person (about 10 minutes), with no facilitator. It uses the same tasks, costs, trades and cards as the room game, read from `data.js`. Only its words live in `storydata.js`.
+**Play alone as a story** is for one player (about 10 minutes), with no host. It uses the same tasks, costs, trades and cards as the room game, read from `data.js`. Only its words live in `storydata.js`.
 
 ## How v3 works
 
@@ -24,11 +24,15 @@
 - **Optional QR station signs**: in the lobby, the host can check **Require QR station scans** to unlock tasks only after players scan the sign at that station (`Home`, `Tech Park`, `College`, `Market`, `Ward Office`, `Clinic`). Scanning with the phone camera opens a new tab and the game carries on there. Leave it off for rooms with spotty Wi-Fi or solo practice.
 - **Live board**: shows the clock, who is choosing, who is looking for help, and diary moments, never scores or meter numbers.
 
+## Words used on screen
+
+Keep to these, so one thing has one name: **round** (Morning, Midday, Evening, Night), **action**, **goal**, **stretch goal**, **everyday task**, **duty**, **trade**, **request** (asking for help), **loan**, **City card**, **Life card**, **Policy vote**, **persona**, **host**. Money amounts are always written as ₹.
+
 ## If something goes wrong
 
 - **Someone changes phone or loses their place:** open the link, type the code and tap their name under "Already playing?".
 - **A price feels too low:** the helper taps a higher number instead of "Say no". The counter-offer shows on the asker's phone and the big screen.
-- **Someone stops early:** they tap "I'm done for this round", and the bell rings automatically once everyone is finished.
+- **Someone stops early:** they tap "I'm done for this round". The round ends by itself once everyone is done.
 - **Two players on one browser:** open a second tab and type a new name. Each tab is its own player.
 - **Another game with the same people:** on the last results screen choose "Play again, same people". Everyone rotates to a new persona.
 - **Someone leaves for good:** open "People" on the host's screen and remove them.
@@ -49,7 +53,7 @@
 
 ## Data kept
 
-Live the day stores nothing online. Each room stores first names, moves, diaries, and votes in Firebase. The facilitator's "Copy results for the team" CSV omits names.
+The solo story stores nothing online. Each room stores first names, moves, diaries, and votes in Firebase. The host's "Copy results for the team" CSV omits names.
 
 ## Files
 

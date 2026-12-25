@@ -38,7 +38,7 @@ const ENGINE = (DATA => {
     if (Object.keys(real).length || why) p.log.push({ r: S.round, why, d: real });
   }
   const can = (p, pay) => K.every(k => p.m[k] >= (pay[k] || 0));
-  const short = (p, pay) => K.filter(k => p.m[k] < (pay[k] || 0)).map(k => `${pay[k] - p.m[k]} more ${DATA.meters[k]}`).join(" and ");
+  const short = (p, pay) => K.filter(k => p.m[k] < (pay[k] || 0)).map(k => k === "m" ? `₹${pay[k] - p.m[k]} more` : `${pay[k] - p.m[k]} more ${DATA.meters[k]}`).join(" and ");
   const alive = S => S.order.map(i => S.players[i]).filter(p => !p.gone);
   const twins = (S, p) => alive(S).filter(q => q.id !== p.id && q.persona === p.persona);
   const busy = (S, p) => Object.values(S.asks).find(a => a.from === p.id && a.status === "open");
@@ -213,7 +213,7 @@ const ENGINE = (DATA => {
       S.players[p.id] = p; S.order.push(p.id);
       if (S.round > 0) {
         p.lateAt = S.round;
-        if (p.m.t > 1) change(S, p, { t: -Math.min(R.lateTime, p.m.t - 1) }, "Joined after morning traffic");
+        if (p.m.t > 1) change(S, p, { t: -Math.min(R.lateTime, p.m.t - 1) }, "Joined late");
       }
     },
     persona(S, a) { const p = S.players[a.by]; if (p && P[a.persona] && S.phase === "lobby" && canBe(S, p, a.persona)) setPersona(p, a.persona); },
@@ -288,7 +288,7 @@ const ENGINE = (DATA => {
       if (a.loan) {
         if (S.round > R.lastLoanRound || p.loan !== null || !K.includes(a.k) || p.m[a.k] !== 0) return;
         p.loan = { round: S.round, k: a.k };
-        change(S, p, { [a.k]: R.loanGives }, "Loan-app advance");
+        change(S, p, { [a.k]: R.loanGives }, "Loan");
         S.feed.push({ k: "loan", p: p.id, m: a.k, r: S.round });
         refreshDry(S, p);
       } else {
@@ -424,7 +424,7 @@ const ENGINE = (DATA => {
         if (p.life && !p.life.done) finishLife(S, p, lifeCard(p).o[0].d, "time ran out");
         const f = P[p.persona].after;
         if (f && f.rounds.includes(S.round)) change(S, p, f.change, f.why);
-        if (p.loan && p.loan.round < S.round) change(S, p, { m: -R.loanCost }, "Loan-app repayment");
+        if (p.loan && p.loan.round < S.round) change(S, p, { m: -R.loanCost }, "Loan repayment");
         refreshDry(S, p);
       }
       if (S.round === R.policyAfter && !S.votes.some(v => v.round === S.round)) {
@@ -433,13 +433,13 @@ const ENGINE = (DATA => {
         // Night end: apply undone duties, then try safe trades to lift 0 meters (matches sim3.py)
         for (const p of alive(S)) {
           for (const t of P[p.persona].tasks) {
-            if (t.duty && !p.done[t.id]) change(S, p, t.duty, `Undone duty: ${t.name}`);
+            if (t.duty && !p.done[t.id]) change(S, p, t.duty, `Duty not done: ${t.name}`);
           }
           for (const k of K) {
             if (p.m[k] === 0) {
               for (const [label, tr] of P[p.persona].trades) {
                 if ((tr[k] || 0) > 0 && K.every(y => (tr[y] || 0) >= 0 || p.m[y] + tr[y] >= 1)) {
-                  change(S, p, tr, `End-of-night trade: ${label}`);
+                  change(S, p, tr, `Automatic trade at the end of Night: ${label}`);
                   p.tradesUsed = (p.tradesUsed || 0) + 1;
                   break;
                 }

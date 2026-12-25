@@ -173,9 +173,9 @@ function makeRunner(seed = 1, qr = false) {
   const ksBefore = S.players.K.m.s;
   S = r.go({ a: "bell" }, "h");
   assert.equal(S.phase, "end");
-  assert(S.players.K.log.some(l => l.why === "Undone duty: Pay the exam fee"), "Kavya undone duty applied");
-  assert(S.players.M.log.some(l => l.why === "Undone duty: Swap the battery"), "Manju battery duty applied");
-  assert(S.players.M.log.some(l => l.why === "Undone duty: Appeal a blocked ID"), "Manju appeal duty applied");
+  assert(S.players.K.log.some(l => l.why === "Duty not done: Pay the exam fee"), "Kavya undone duty applied");
+  assert(S.players.M.log.some(l => l.why === "Duty not done: Swap the battery"), "Manju battery duty applied");
+  assert(S.players.M.log.some(l => l.why === "Duty not done: Appeal a blocked ID"), "Manju appeal duty applied");
   assert.equal(E.outcome(S.players.K).finished, false);
   // Rotate personas cleanly on Play again
   const before = S.order.map(id => S.players[id].persona);
@@ -195,7 +195,7 @@ function makeRunner(seed = 1, qr = false) {
     const acts = S.players[id].acts, m = S.players[id].m; S = r.go({ a: "life", o: 0 }, id); const p = S.players[id];
     assert(p.done[task], name + " settles " + task); assert.equal(p.acts, acts); assert.equal(p.diary.length, 1); settled++;
     for (const a of ["bell", "count", "close", "next", "go", "bell", "next", "go", "bell"]) S = r.go({ a }, "h");
-    assert.equal(S.phase, "end"); assert(!S.players[id].log.some(l => l.why.startsWith("Undone duty: Pay the exam fee") && id === "K")); assert(!S.players.M.done.appeal || !S.players.M.log.some(l => l.why === "Undone duty: Appeal a blocked ID"));
+    assert.equal(S.phase, "end"); assert(!S.players[id].log.some(l => l.why.startsWith("Duty not done: Pay the exam fee") && id === "K")); assert(!S.players.M.done.appeal || !S.players.M.log.some(l => l.why === "Duty not done: Appeal a blocked ID"));
   }
   for (let seed = 1; seed < 400; seed++) {
     const r = makeRunner(seed); r.go({ a: "next" }, "h"); let S = r.go({ a: "go" }, "h");

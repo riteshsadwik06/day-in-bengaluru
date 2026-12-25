@@ -140,3 +140,6 @@ body:has(.phone) #toast{bottom:88px;top:auto;transform:translate(-50%,12px)}body
 .main small{color:inherit!important;opacity:.85}.helpbtn:disabled{background:transparent!important;color:var(--soft)!important;border-color:var(--line)!important}
 .tcard.locked:has(.lock-msg .tiny){opacity:1}.tcard.locked:has(.lock-msg .tiny) .ways{opacity:.55}
 .slide .diary-col h3,.slide .stretch-col h3{margin-top:0}.slide h2{margin-bottom:14px}
+/* big rooms: most host screens grow on a projector or TV */
+@media(min-width:1700px) and (min-height:900px){.bigscreen main:not(:has(.board)){zoom:1.35}.bigscreen main:has(.slide){zoom:1.2}.bigscreen main:has(.diary-col){zoom:1}.qr-signs{max-width:1000px}.qr-signs .qr-grid{grid-template-columns:repeat(6,1fr)}}
+.slide .ask:has(+.compare){margin:0 0 14px;padding:10px 16px;font-size:21px}

@@ -5,7 +5,7 @@
 const DATA = {
   "rules": {
     "version": "v3",
-    "build": 20,
+    "build": 21,
     "rounds": 4,
     "actionsPerRound": 2,
     "minutesPerRound": 8,
@@ -146,10 +146,10 @@ const DATA = {
         ]
       ],
       "limit": [
-        "Calls till 10 pm",
-        "Lose 1 Energy after Midday and after Evening."
+        "Late calls",
+        "You lose 1 Energy after Midday and after Evening."
       ],
-      "helps": "Write a referral (costs 1 Time, free favour)",
+      "helps": "Write a referral (costs you 1 Time, usually free)",
       "after": {
         "rounds": [
           2,
@@ -391,10 +391,10 @@ const DATA = {
         ]
       ],
       "limit": [
-        "Your body earns the money",
-        "Your goal tasks earn money, and your rest trade costs ₹2 for 1 Energy."
+        "Tiring work",
+        "Cleaning the two houses earns Money but costs Energy. Your trade to get Energy back costs ₹2 for 1 Energy."
       ],
-      "helps": "Household help or school pick-up (costs 1 Energy, default ₹2)",
+      "helps": "Household help or school pick-up (costs you 1 Energy, usually ₹2)",
       "tasks": [
         {
           "id": "house1",
@@ -631,9 +631,9 @@ const DATA = {
       ],
       "limit": [
         "No contacts",
-        "Applying cold takes 3 Time and 1 Energy. A Tanya referral takes 1 Time."
+        "The internship form costs 3 Time and 1 Energy on your own, or 1 Time with a referral from Tanya."
       ],
-      "helps": "Fill in an online form (costs 1 Time, default ₹1)",
+      "helps": "Fill in an online form (costs you 1 Time, usually ₹1)",
       "tasks": [
         {
           "id": "reach",
@@ -820,7 +820,7 @@ const DATA = {
               {
                 "m": -2
               },
-              "Paid the exam fee, and felt it."
+              "Paid the exam fee."
             ],
             [
               "Ask someone to chip in",
@@ -865,10 +865,10 @@ const DATA = {
         ]
       ],
       "limit": [
-        "Road risk",
-        "Two duties today: swap the battery and appeal a blocked ID."
+        "Two duties",
+        "Swap the battery and appeal your blocked ID before Night ends, or you lose Safety and Money."
       ],
-      "helps": "Deliver food or a parcel (costs 1 Energy, default ₹1)",
+      "helps": "Deliver food or a parcel (costs you 1 Energy, usually ₹1)",
       "tasks": [
         {
           "id": "reach",
@@ -1982,14 +1982,14 @@ const DATA = {
   // and the card is never dealt once the task is done. ways: what each choice on the card writes in the diary; ask: with help.
   "sameThing": {
     "kavya": {
-      "Exam fee due": { "task": "fee", "ways": ["Paid the exam fee, and felt it."], "ask": "Someone chipped in half. I'll pay them back." },
+      "Exam fee due": { "task": "fee", "ways": ["Paid the exam fee."], "ask": "Someone chipped in half. I'll pay them back." },
       "Referred by?": { "skipAfter": "form" }
     },
     "tanya": {
-      "Daycare closes at 7": { "task": "pickup", "ways": ["Walked out of the release to make the pick-up."], "ask": "Paid Shantha to fetch her. Felt guilty all evening." }
+      "Daycare closes at 7": { "task": "pickup", "ways": ["Left work early to pick her up."], "ask": "Paid Shantha to fetch her. Felt guilty all evening." }
     },
     "manju": {
-      "ID blocked": { "task": "appeal", "ways": ["Lost a day's pay to a blocked ID."], "ask": "Two strangers signed my appeal. ID back." }
+      "ID blocked": { "task": "appeal", "ways": ["My ID was blocked and I lost the pay."], "ask": "Two strangers signed my appeal. ID back." }
     }
   },
   "policy": [
