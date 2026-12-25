@@ -132,3 +132,11 @@ body:has(.phone) #toast{bottom:88px;top:auto;transform:translate(-50%,12px)}body
 
 
 .roster h3 small{color:#fff;opacity:.92;font-weight:500}
+
+.four .helped,.diary-list .helped{font-size:15px;color:var(--soft)}.four .helped{margin:6px 0 0}.diary-list li.helped{border-left-style:dashed}
+.four.many{gap:10px}.four.many li{padding:10px 12px;text-align:left;border-top-width:6px}.four.many p{font-size:16px;margin:4px 0 0}
+.votes small{font-weight:400}.want .tip{border:0;padding:0;font-size:.85em}
+@media(min-width:900px) and (max-height:800px){.slide .win{font-size:56px!important}.slide .ask{margin-top:14px;padding:12px 16px;font-size:22px}.bigscreen main:has(.slide){padding-top:20px}.bigscreen .slide h2{font-size:34px}.qr-signs .qr-grid{grid-template-columns:repeat(6,1fr)}}
+.main small{color:inherit!important;opacity:.85}.helpbtn:disabled{background:transparent!important;color:var(--soft)!important;border-color:var(--line)!important}
+.tcard.locked:has(.lock-msg .tiny){opacity:1}.tcard.locked:has(.lock-msg .tiny) .ways{opacity:.55}
+.slide .diary-col h3,.slide .stretch-col h3{margin-top:0}.slide h2{margin-bottom:14px}

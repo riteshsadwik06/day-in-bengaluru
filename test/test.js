@@ -155,7 +155,11 @@ function makeRunner(seed = 1, qr = false) {
   const c = S.vote.cards;
   r.go({ a: "vote", card: c[0] }, "T");
   r.go({ a: "vote", card: c[1] }, "S");
+  r.go({ a: "vote", card: c[1] }, "K");
   S = r.go({ a: "count" }, "h");
+  assert.deepEqual(S.vote.tally, [3, 3, 0], "votes are weighted");
+  assert.deepEqual(S.vote.people, [1, 2, 0]);
+  assert.equal(S.vote.onePersonOneVote, c[1]);
   assert.equal(S.vote.tied, 2);
   assert.equal(E.replay(r.ev).vote.win, S.vote.win, "deterministic tie break");
   S = r.go({ a: "close" }, "h");
@@ -180,6 +184,27 @@ function makeRunner(seed = 1, qr = false) {
   assert.deepEqual(S.order.map(id => S.players[id].persona), ["shantha", "kavya", "manju", "tanya"]);
   assert(S.order.every(id => S.players[id].diary.length === 0));
   assert.notDeepEqual(S.order.map(id => S.players[id].persona), before);
+}
+
+// 5b. A Life card about one of your own tasks settles it once, and is never dealt after the task is done
+{
+  let settled = 0, skipped = 0;
+  for (let seed = 1; seed < 400; seed++) for (const [id, task, name] of [["K", "fee", "Exam fee due"], ["T", "pickup", "Daycare closes at 7"], ["M", "appeal", "ID blocked"]]) {
+    const r = makeRunner(seed); r.go({ a: "next" }, "h"); r.go({ a: "go" }, "h"); r.go({ a: "bell" }, "h"); r.go({ a: "next" }, "h");
+    let S = r.go({ a: "go" }, "h"); if (E.lifeCard(S.players[id]).n !== name) continue;
+    const acts = S.players[id].acts, m = S.players[id].m; S = r.go({ a: "life", o: 0 }, id); const p = S.players[id];
+    assert(p.done[task], name + " settles " + task); assert.equal(p.acts, acts); assert.equal(p.diary.length, 1); settled++;
+    for (const a of ["bell", "count", "close", "next", "go", "bell", "next", "go", "bell"]) S = r.go({ a }, "h");
+    assert.equal(S.phase, "end"); assert(!S.players[id].log.some(l => l.why.startsWith("Undone duty: Pay the exam fee") && id === "K")); assert(!S.players.M.done.appeal || !S.players.M.log.some(l => l.why === "Undone duty: Appeal a blocked ID"));
+  }
+  for (let seed = 1; seed < 400; seed++) {
+    const r = makeRunner(seed); r.go({ a: "next" }, "h"); let S = r.go({ a: "go" }, "h");
+    for (const to of ["T", "S"]) { r.go({ a: "ask", kind: "task", task: "appeal", way: 0, to }, "M"); S = r.go({ a: "answer", id: Object.keys(r.state().asks).pop(), yes: true }, to); }
+    assert(S.players.M.done.appeal); assert.equal(S.players.T.diary.slice(-1)[0].text, "Signed M's appeal.");
+    for (const a of ["bell", "next", "go"]) S = r.go({ a }, "h"); const a1 = E.lifeCard(S.players.M).n;
+    for (const a of ["bell", "count", "close", "next", "go"]) S = r.go({ a }, "h"); assert(a1 !== "ID blocked" && E.lifeCard(S.players.M).n !== "ID blocked"); assert.notEqual(a1, E.lifeCard(S.players.M).n); skipped++;
+  }
+  assert(settled > 50 && skipped > 300); console.log("life cards settle tasks ok");
 }
 
 // 6. Full 4-player and 8-player JS bot simulation (sanity + replay determinism)

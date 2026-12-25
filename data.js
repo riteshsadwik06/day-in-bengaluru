@@ -5,7 +5,7 @@
 const DATA = {
   "rules": {
     "version": "v3",
-    "build": 19,
+    "build": 20,
     "rounds": 4,
     "actionsPerRound": 2,
     "minutesPerRound": 8,
@@ -391,7 +391,7 @@ const DATA = {
         ]
       ],
       "limit": [
-        "Body as currency",
+        "Your body earns the money",
         "Your goal tasks earn money, and your rest trade costs ₹2 for 1 Energy."
       ],
       "helps": "Household help or school pick-up (costs 1 Energy, default ₹2)",
@@ -820,7 +820,7 @@ const DATA = {
               {
                 "m": -2
               },
-              "Paid the exam fee. Nothing left."
+              "Paid the exam fee, and felt it."
             ],
             [
               "Ask someone to chip in",
@@ -1977,6 +1977,20 @@ const DATA = {
         ]
       }
     ]
+  },
+  // A Life card about something already on the player's list. Settling the card settles that task too, with no action used,
+  // and the card is never dealt once the task is done. ways: what each choice on the card writes in the diary; ask: with help.
+  "sameThing": {
+    "kavya": {
+      "Exam fee due": { "task": "fee", "ways": ["Paid the exam fee, and felt it."], "ask": "Someone chipped in half. I'll pay them back." },
+      "Referred by?": { "skipAfter": "form" }
+    },
+    "tanya": {
+      "Daycare closes at 7": { "task": "pickup", "ways": ["Walked out of the release to make the pick-up."], "ask": "Paid Shantha to fetch her. Felt guilty all evening." }
+    },
+    "manju": {
+      "ID blocked": { "task": "appeal", "ways": ["Lost a day's pay to a blocked ID."], "ask": "Two strangers signed my appeal. ID back." }
+    }
   },
   "policy": [
     {

@@ -13,7 +13,8 @@
 - **Helping**: `delivery` (Manju, default ₹1 / E1), `household` (Shantha, default ₹2 / E1), `form` (Kavya, default ₹1 / T1), `referral` (Tanya, favour / T1), `chip` (anyone, ₹1), and `sign2` (two different personas, free). Helping never uses an action.
 - **Meters**: Time, Energy and Safety run from `0` to `10`. **Money has no cap.** There are no automatic top-ups between rounds.
 - **Late calls**: Tanya loses 1 Energy after Midday and after Evening.
-- **Policy vote**: after Midday. Each player privately sees what each of the 3 options does for them before voting.
+- **Policy vote**: after Midday. Votes are weighted: Tanya 3, Kavya 2, Shantha and Manju 1. Each player privately sees what each of the 3 options does for them before voting.
+- **Life cards about your own tasks**: Kavya's exam fee, Tanya's daycare and Manju's blocked ID are the same thing as the task on their list. Settling the card settles the task, and the card isn't dealt once the task is done (`sameThing` in `data.js`).
 - **Loan-app advance**: once per game if a meter hits `0` (rounds 1–3): `+3` to that meter now, `−₹1` after every later round.
 - **Winning**: finish all your goals with no meter at `0` at night. Everyone who finishes wins together. Tie-break (if wanted): stretch goal first, then help given.
 

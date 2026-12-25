@@ -52,13 +52,14 @@ const ENGINE = (DATA => {
     if (code === "chip") return alive(S).filter(q => q.id !== p.id);
     return alive(S).filter(q => q.id !== p.id && q.persona === h.by);
   }
-  function taskLocked(S, p, t) {
+  // anySign: ignore a station sign that only needs scanning
+  function taskLocked(S, p, t, anySign) {
     if (p.done[t.id]) return "Done";
     if (t.rounds && !t.rounds.includes(S.round)) {
       if (S.round > Math.max(...t.rounds)) return `Missed (was ${roundNames(t.rounds)})`;
       return `Only in ${roundNames(t.rounds)}`;
     }
-    if (S.qrRequired && t.station && !(p.scanned || {})[t.station]) return `Scan the ${t.station} sign first`;
+    if (!anySign && S.qrRequired && t.station && !(p.scanned || {})[t.station]) return `Scan the ${t.station} sign first`;
     return "";
   }
   function blocked(S, p) {
@@ -115,15 +116,33 @@ const ENGINE = (DATA => {
       totalTasks: ts.length
     };
   }
+  // Life cards that are about one of the player's own tasks
+  const sameThing = (p, c) => ((DATA.sameThing || {})[p.persona] || {})[c.n] || null;
+  const stale = (p, c) => { const x = sameThing(p, c); return !!x && !!p.done[x.task || x.skipAfter]; };
+  // a line in the helper's own diary, so work done for others shows too
+  function helped(S, q, text) { q.diary.push({ r: S.round, name: "Helping out", text, help: true }); }
+  const forPrice = n => n ? ` for ₹${n}` : " as a favour";
+  function helpLine(p, x, t) {
+    const n = p.name, pay = forPrice(x.price);
+    if (x.kind === "life") { const c = lifeCard(p); return (sameThing(p, c) || {}).task === "pickup" ? `Picked up ${n}'s daughter${pay}.` : `Helped ${n} with “${c.n}”${x.price ? pay : ""}.`; }
+    return { delivery: `Delivered food to ${n}${pay}.`, household: t.id === "pickup" ? `Picked up ${n}'s daughter${pay}.` : `Worked at ${n}'s home${pay}.`, form: `Filled in ${n}'s form online${pay}.`, referral: `Wrote ${n} a referral${pay}.`, chip: `Chipped in ₹1 for ${n}'s exam fee.`, sign2: `Signed ${n}'s appeal.` }[x.code] || `Helped ${n}${pay}.`;
+  }
   function drawLife(S, p) {
     const k = p.persona;
-    if (!S.lifeAt[k]) S.lifeAt[k] = { deck: shuffle(DATA.life[k].length, S.rand), i: 0 };
-    const D = S.lifeAt[k];
-    p.life = { card: D.deck[D.i++ % D.deck.length], done: false, signed: [] };
+    if (!S.lifeAt[k]) S.lifeAt[k] = { deck: shuffle(DATA.life[k].length, S.rand) };
+    const D = S.lifeAt[k].deck, at = Math.max(0, D.findIndex(i => !stale(p, DATA.life[k][i])));
+    const [card] = D.splice(at, 1); D.push(card);
+    p.life = { card, done: false, signed: [] };
   }
   function lifeCard(p) { return p.life && DATA.life[p.persona][p.life.card]; }
-  function finishLife(S, p, d, how) {
+  function finishLife(S, p, d, how, line) {
     const c = lifeCard(p); p.life.done = true; p.life.how = how; change(S, p, d, c.n);
+    const same = sameThing(p, c), t = same && same.task && taskOf(p, same.task);
+    if (t && !p.done[t.id]) {
+      const text = line === "ask" ? same.ask : same.ways[line | 0] || same.ways[0];
+      p.done[t.id] = { wi: line === "ask" ? 1 : 0, round: S.round, way: "Settled by the Life card", diary: text, card: true };
+      p.diary.push({ r: S.round, task: t.id, name: t.name, way: "Life card", text, with: null });
+    }
     if (c.twins) twins(S, p).forEach(q => { change(S, q, c.twins, c.n); refreshDry(S, q); });
     Object.values(S.asks).forEach(a => { if (a.from === p.id && a.kind === "life" && a.status === "open") a.status = "gone"; });
     refreshDry(S, p);
@@ -284,9 +303,9 @@ const ENGINE = (DATA => {
     undo(S, a) {
       const u = S.undo[a.by];
       if (u && S.phase === "act") {
-        const p = S.players[a.by], wasActs = p.acts, wasTrades = p.tradesUsed || 0;
+        const p = S.players[a.by], wasActs = p.acts, wasTrades = p.tradesUsed || 0, scanned = p.scanned;
         Object.keys(p).forEach(k => { if (!(k in u)) delete p[k]; });
-        Object.assign(p, clone(u));
+        Object.assign(p, clone(u)); p.scanned = scanned;
         if (p.acts < wasActs || (p.tradesUsed || 0) < wasTrades) {
           for (let i = S.feed.length - 1; i >= 0; i--) {
             if (S.feed[i].p === p.id && ((p.acts < wasActs && S.feed[i].k === "task") || ((p.tradesUsed || 0) < wasTrades && S.feed[i].k === "trade"))) {
@@ -299,7 +318,7 @@ const ENGINE = (DATA => {
     },
     life(S, a) {
       const p = S.players[a.by]; if (!p || S.phase !== "act" || !p.life || p.life.done) return;
-      const o = lifeCard(p).o[a.o]; if (o) finishLife(S, p, o.d, o.l || "took it");
+      const o = lifeCard(p).o[a.o]; if (o) finishLife(S, p, o.d, o.l || "took it", a.o | 0);
     },
     ask(S, a) {
       const p = S.players[a.by], q = S.players[a.to];
@@ -349,7 +368,7 @@ const ENGINE = (DATA => {
           p.signers = p.signers || {}; p.signers[t.id] = p.signers[t.id] || [];
           if (p.signers[t.id].some(s => s.persona === q.persona)) { x.status = "gone"; return; }
           p.signers[t.id].push({ id: q.id, persona: q.persona, name: q.name });
-          q.gave++; p.got = (p.got || 0) + 1;
+          q.gave++; p.got = (p.got || 0) + 1; helped(S, q, helpLine(p, x, t));
           if (p.signers[t.id].length >= 2) {
             change(S, p, w.base, `${t.name}: ${w.label}`);
             completeTask(S, p, t, x.way, { with: p.signers[t.id].map(s => s.id), signNames: p.signers[t.id].map(s => s.name) });
@@ -365,18 +384,18 @@ const ENGINE = (DATA => {
           if (Object.keys(w.base).length) change(S, p, w.base, `${t.name}: ${w.label}`);
           const helperDelta = sum(neg(tm.pay), x.price ? { m: x.price } : {});
           if (Object.keys(helperDelta).length) change(S, q, helperDelta, `Helped ${p.name}: ${t.name}`);
-          q.gave++; p.got = (p.got || 0) + 1;
+          q.gave++; p.got = (p.got || 0) + 1; helped(S, q, helpLine(p, x, t));
           completeTask(S, p, t, x.way, { with: q.id, price: x.price });
           S.feed.push({ k: "deal", p: p.id, q: q.id, task: t.id, name: t.name, way: w.label, price: x.price, r: S.round });
         }
       } else {
         const c = lifeCard(p);
         if (!c || p.life.done || p.m.m < x.price) { x.status = "gone"; return; }
-        p.life.signed.push(q.persona); q.gave++; p.got = (p.got || 0) + 1;
+        p.life.signed.push(q.persona); q.gave++; p.got = (p.got || 0) + 1; helped(S, q, helpLine(p, x));
         const helperDelta = sum(neg(tm.pay), x.price ? { m: x.price } : {});
         if (Object.keys(helperDelta).length) change(S, q, helperDelta, `Helped ${p.name}`);
         if (p.life.signed.length >= (c.ask.need || 1)) {
-          finishLife(S, p, sum(c.ask.get || {}, x.price ? { m: -x.price } : {}), `helped by ${q.name}`);
+          finishLife(S, p, sum(c.ask.get || {}, x.price ? { m: -x.price } : {}), `helped by ${q.name}`, "ask");
         }
         S.feed.push({ k: "life", p: p.id, q: q.id, price: x.price, r: S.round });
       }
@@ -391,6 +410,8 @@ const ENGINE = (DATA => {
       change(S, p, { [a.k]: -1 }, `Gave to ${q.name}`);
       change(S, q, { [a.k]: 1 }, `A gift from ${p.name}`);
       p.gifts = (p.gifts || 0) + 1;
+      const same = p.diary.find(d => d.gift && d.r === S.round && d.to === q.id && d.k === a.k), n = same ? same.n + 1 : 1, text = `Gave ${q.name} ${a.k === "m" ? `₹${n}` : `${n} Time`}.`;
+      if (same) { same.n = n; same.text = text; } else p.diary.push({ r: S.round, name: "Helping out", text, help: true, gift: true, to: q.id, k: a.k, n });
       S.feed.push({ k: "gift", p: p.id, q: q.id, m: a.k, r: S.round });
       S.gifts.push({ from: p.id, to: q.id, k: a.k, round: S.round });
       refreshDry(S, p); refreshDry(S, q);
@@ -440,13 +461,15 @@ const ENGINE = (DATA => {
     count(S) {
       if (S.phase !== "vote" || S.vote.win !== undefined) return;
       const v = S.vote;
-      v.tally = tally(S, v, false);
-      v.weighted = tally(S, v, true);
+      // Tanya's vote counts 3, Kavya's 2, Shantha's and Manju's 1
+      v.tally = tally(S, v, true);
+      v.people = tally(S, v, false);
       const most = Math.max(...v.tally);
       const tied = v.cards.filter((c, i) => v.tally[i] === most);
       v.tied = tied.length;
       v.win = tied[Math.floor(S.rand() * tied.length)];
-      v.weightedWin = top(v.cards, v.weighted);
+      const best = Math.max(...v.people);
+      v.onePersonOneVote = v.people.filter(n => n === best).length === 1 ? top(v.cards, v.people) : null;
       const c = DATA.policy[v.win];
       for (const p of alive(S)) {
         change(S, p, c[p.persona] || {}, c.n);
@@ -480,6 +503,6 @@ const ENGINE = (DATA => {
     return S;
   }
 
-  return { K, replay, canBe, can, short, blocked, alive, twins, lifeCard, busy, neg, sum, capOf, helpInfo, wayInfo, taskOf, helpersFor, taskLocked, outcome, terms };
+  return { K, replay, canBe, sameThing, stale, can, short, blocked, alive, twins, lifeCard, busy, neg, sum, capOf, helpInfo, wayInfo, taskOf, helpersFor, taskLocked, outcome, terms };
 })(typeof DATA !== "undefined" ? DATA : require("./data.js"));
 if (typeof module !== "undefined") module.exports = ENGINE;

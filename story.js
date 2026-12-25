@@ -36,7 +36,8 @@ const STORY = ((DATA, T, E) => {
     if (s.round === R.policyAfter && !s.voted) { s.voted = true; s.beat = { k: "vote", cards: mix(DATA.policy).slice(0, 3), notes: s.notes }; s.notes = []; return s; }
     s.round++; const c = s.city[s.round - 1];
     s.queue = T.plan[s.persona][s.round - 1].map(id => ({ k: "task", id }));
-    if (R.lifeRounds.includes(s.round)) s.queue.unshift({ k: "life", c: s.life.shift() });
+    s.queue = s.queue.filter(b => !s.done[b.id]);
+    if (R.lifeRounds.includes(s.round)) { const i = Math.max(0, s.life.findIndex(c => !E.stale(s, c))); s.queue.unshift({ k: "life", c: s.life.splice(i, 1)[0] }); }
     if (T.askedRounds.includes(s.round) && s.asked.length) s.queue.splice(-1, 0, { k: "asked", a: s.asked.shift() });
     s.beat = { k: "news", c, notes: s.notes, hit: apply(s, c[s.persona][0]) }; s.notes = []; return s;
   }
@@ -100,6 +101,11 @@ const STORY = ((DATA, T, E) => {
     if (b.k === "life") {
       if (id === "help") { who = pick(b.c.ask.who); if (Math.random() < .65) { d = sum(neg(o.pay), o.get); s.got++; text = pick(T.lines[who].yes); } else { b.tried = 1; s.out = { text: pick(T.lines[who].no), d: {}, who, again: true }; return s; } }
       else { d = sum(neg(o.pay), o.get); text = K.some(k => d[k] > 0) && !K.some(k => d[k] < 0) ? "A bit of luck. You don't get many." : "You get through it. Nobody will ask about it tomorrow."; }
+    }
+    // a card about something already on the list settles that too
+    if (b.k === "life") {
+      const x = E.sameThing(s, b.c), t = x && x.task && task(s, x.task);
+      if (t && !s.done[t.id]) { const l = id === "help" ? x.ask : x.ways[+id.slice(4)] || x.ways[0]; s.done[t.id] = { wi: 0, round: s.round, diary: l }; s.diary.push({ r: s.round, name: t.name, text: l }); s.left = s.left.filter(i => i !== t.id); s.queue = s.queue.filter(q => q.id !== t.id); }
     }
     if (b.k === "dry") { if (id.startsWith("loan")) { s.loan = s.round; d = o.get; text = "The money lands in eleven seconds. The reminders start in an hour."; } else text = "You keep going. People do."; }
     if (b.k === "vote") { const c = b.cards[+id.slice(4)]; d = c[s.persona] || {}; s.policy = c; text = "You get your way, and it happens. Here's what it did."; }
