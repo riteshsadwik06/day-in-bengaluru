@@ -5,7 +5,7 @@
 const DATA = {
   "rules": {
     "version": "v3",
-    "build": 18,
+    "build": 19,
     "rounds": 4,
     "actionsPerRound": 2,
     "minutesPerRound": 8,

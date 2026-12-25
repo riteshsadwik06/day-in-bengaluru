@@ -1,6 +1,25 @@
-const D = require("../data.js"), T = require("../storydata.js"), S = require("../story.js"), A = require("assert");
-for (const q in T.solo) for (const p of D.order) A.equal(T.solo[q][p].length, 4, q + p);
-for (const q in T.need) for (const p of D.order) A(T.need[q][p], q + p);
-A.deepEqual(T.plan.flat().filter(x => T.squares[x]).sort(), Object.keys(T.squares).sort());
-for (const style of ["keen", "careful", "random"]) console.log(style, D.order.map(p => { let n = 0, beats = 0, dry = 0, stuck = 0, G = 400; for (let g = 0; g < G; g++) { const s = S.start(p); S.next(s); let b = 0; while (s.beat.k !== "end") { A(b++ < 80); if (!["news"].includes(s.beat.k)) { let guard = 0; while (!s.out || s.out.again) { A(guard++ < 12); s.out = null; const o = S.options(s).filter(x => !x.off); A(o.length, s.beat.k); if (s.beat.k === "solo" && !o.some(x => x.id === "do")) stuck++; if (s.beat.k === "dry") dry++; const low = x => Math.min(...["t", "m", "e", "s"].map(k => s.m[k] - (x.pay[k] || 0) + (x.get[k] || 0))); const pick = style === "random" ? o[Math.floor(Math.random() * o.length)] : o.find(x => !x.soft && !x.aside && (style === "keen" || low(x) >= 1)) || o.find(x => x.soft) || o[0]; S.choose(s, pick.id); for (const k in s.m) A(s.m[k] >= 0 && s.m[k] <= 10); if (pick.id === "convert") continue; } } S.next(s); } A.equal(Object.keys(s.done).length + s.left.length, 16); n += Object.keys(s.done).length; beats += b; } return `${p} done ${(n / G).toFixed(1)} beats ${(beats / G).toFixed(0)} ranout ${(dry / G).toFixed(1)} couldn't ${(stuck / G).toFixed(1)}`; }).join(" | "));
+const D = require("../data.js"), T = require("../storydata.js"), S = require("../story.js"), A = require("assert"), K = ["t", "m", "e", "s"];
+for (const p of D.order) {
+  const ids = D.personas[p].tasks.map(t => t.id).sort(); A.deepEqual(T.plan[p].flat().sort(), ids, p + " plan"); A.deepEqual(Object.keys(T.scene[p]).sort(), ids, p + " scenes");
+  T.plan[p].forEach((L, i) => { A.equal(L.length, D.rules.actionsPerRound); L.forEach(id => { const t = D.personas[p].tasks.find(t => t.id === id); A(!t.rounds || t.rounds.includes(i + 1), p + id); }); });
+  A.deepEqual(S.start(p).m, D.personas[p].start, "same start as the room game");
+}
+for (const style of ["keen", "careful", "random"]) console.log(style, D.order.map(p => {
+  let fin = 0, str = 0, loan = 0, beats = 0; const G = 500;
+  for (let g = 0; g < G; g++) {
+    const s = S.start(p); S.next(s); let b = 0;
+    while (s.beat.k !== "end") {
+      A(b++ < 60); let guard = 0;
+      while (s.beat.k !== "news" && s.beat.k !== "end" && (!s.out || s.out.again)) {
+        A(guard++ < 40, s.beat.k); s.out = null; const all = S.options(s).filter(x => !x.off); A(all.some(x => !x.aside), s.beat.k); const o = guard > 6 ? all.filter(x => !x.aside) : all;
+        const low = x => Math.min(...K.map(k => s.m[k] - (x.pay[k] || 0) + (x.get[k] || 0)));
+        const c = style === "random" ? o[Math.floor(Math.random() * o.length)] : o.find(x => !x.soft && !x.aside && (style === "keen" || low(x) >= 1)) || o.find(x => x.soft && !x.aside) || o[0];
+        S.choose(s, c.id); for (const k of K) A(s.m[k] >= 0 && Number.isInteger(s.m[k]) && (k === "m" || s.m[k] <= 10));
+      }
+      S.next(s);
+    }
+    A.equal(Object.keys(s.done).length + s.left.length, 8); A.equal(s.diary.length, Object.keys(s.done).length); const o = S.outcome(s); fin += o.finished; str += o.stretchDone; loan += !!s.loan; beats += b;
+  }
+  return `${p} finish ${Math.round(100 * fin / G)}% stretch ${Math.round(100 * str / G)}% loan ${Math.round(100 * loan / G)}% beats ${(beats / G).toFixed(0)}`;
+}).join(" | "));
 console.log("story ok");

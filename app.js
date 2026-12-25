@@ -82,7 +82,7 @@
     if (p) lastLog = p.log.length;
     if (old && old.round !== S.round) { ui.after = null; ui.tab = null; }
     if (ui.ask && S.phase !== "act") ui.ask = null;
-    if (p && ui.pendingStation && S.phase !== "home") { const st = ui.pendingStation; ui.pendingStation = null; send({ a: "scan", station: st }); toast([`Scanned ${st}. Tasks here are unlocked.`]); }
+    if (p && !p.gone && ui.pendingStation) { const st = ui.pendingStation; ui.pendingStation = null; send({ a: "scan", station: st }); toast([`Scanned ${st}. Tasks here are unlocked.`]); }
     draw();
   }
 
@@ -130,8 +130,13 @@
       if (!l) return res(false); if (letGo) letGo(); res(true); return new Promise(done => letGo = done);
     }).catch(() => res(true));
   });
-  async function mySeat() {
+  // tabs of one browser tell each other when a seat moves, so a phone never keeps several live connections
+  const tabs = typeof BroadcastChannel === "function" ? new BroadcastChannel("dib-seat") : null;
+  if (tabs) tabs.onmessage = e => { if (mode === "player" && e.data && e.data.code === code && e.data.id === me) { if (net) net.stop(); if (letGo) { letGo(); letGo = null; } mode = "moved"; ui = {}; draw(); } };
+  const moved = () => `<main class="plain"><h1>Your game is in your newest tab</h1><p>You scanned a sign, so the game carried on there. You can close this tab.</p>${btn("Play in this tab instead", { a: "backhere" })}</main>`;
+  async function mySeat(scanned) {
     const k = "dib-me-" + code; let id = sess.get(k) || store.get(k), twin = null;
+    if (id && scanned) { sess.set(k, id); sess.set("dib-claimed-" + code, "1"); if (tabs) tabs.postMessage({ code, id }); return [id, null]; }
     if (id && !sess.get("dib-claimed-" + code)) {
       let ok = false; for (let i = 0; i < 5 && !ok; i++) { ok = await hold(id); if (!ok) await new Promise(r => setTimeout(r, 120)); }
       if (!ok) { twin = id; id = null; }
@@ -148,11 +153,12 @@
     }
     hostId = store.get("dib-host-" + code);
     const to = watch ? "watch" : asHost && hostId ? "host" : "player";
-    const [id, twin] = to === "player" ? await mySeat() : [store.get("dib-me-" + code) || NET.uid(), null];
+    const [id, twin] = to === "player" ? await mySeat(!!station) : [store.get("dib-me-" + code) || NET.uid(), null];
     me = id; mode = to; if (net) net.stop(); lastLog = 0; S = null; claims = null;
     ui = { twin, pendingStation: station && DATA.stations.includes(station) ? station : null };
     net = NET.live(code, onLog, onStatus);
-    if (mode === "player" && !station && location.hash !== "#" + code) location.hash = code;
+    if (mode === "player" && station) history.replaceState(null, "", "#" + code);
+    else if (mode === "player" && location.hash !== "#" + code) location.hash = code;
     draw();
   }
 
@@ -189,29 +195,27 @@
     ${done && v.tied > 1 ? `<p class="lead"><b>It was a tie, so it was settled by drawing lots.</b></p>` : ""}${done ? `<h3>What it does to everyone</h3><ul class="rows">${DATA.order.map(k => `<li>${dot(k)}<span class="who">${P[k].name}</span><span>${effect(w[k] || {})}</span></li>`).join("")}</ul>${forHost ? `<p class="note">${v.weightedWin === v.win ? "" : `If Tanya's vote counted 3 times and Kavya's twice, "${DATA.policy[v.weightedWin].n}" would have won instead. Whose voice usually counts more?`}${!DATA.order.some(k => K.some(m => (w[k] || {})[m] < 0)) ? " Nobody in this room paid for it. Who did?" : ""}</p>` : ""}` : ""}</section>`;
   }
 
-  const canAct = p => {
-    if (!p || p.enough || p.acts >= R.actionsPerRound) return false;
-    return P[p.persona].tasks.some(t => {
-      if (ENGINE.taskLocked(S, p, t)) return false;
-      return t.ways.some(w => {
-        const wi = ENGINE.wayInfo(w);
-        if (wi.code) {
-          const hs = ENGINE.helpersFor(S, p, wi.code, t.id);
-          const h = ENGINE.helpInfo(wi.code);
-          const price = h && h.price ? (h.price.m || 0) : 0;
-          return hs.length > 0 && p.m.m >= price + (wi.pay.m || 0) && K.every(k => k === "m" || p.m[k] >= (wi.pay[k] || 0));
-        }
-        return ENGINE.can(p, wi.pay);
-      });
-    });
-  };
+  // can this player start any task with these meters?
+  const opens = (p, m) => P[p.persona].tasks.some(t => !ENGINE.taskLocked(S, p, t) && t.ways.some(w => {
+    const i = ENGINE.wayInfo(w), h = i.code ? ENGINE.helpInfo(i.code) : null, price = h && h.price ? h.price.m || 0 : 0;
+    if (i.code && !ENGINE.helpersFor(S, p, i.code, t.id).length) return false;
+    return K.every(k => m[k] >= (i.pay[k] || 0) + (k === "m" ? price : 0));
+  }));
+  // ...or after up to three of their own trades?
+  const viaTrade = (p, m = p.m, left = 3) => left > 0 && P[p.persona].trades.some(([, d]) => {
+    if (K.some(k => m[k] + (d[k] || 0) < 0)) return false;
+    const n = Object.fromEntries(K.map(k => [k, Math.min(ENGINE.capOf(k), m[k] + (d[k] || 0))]));
+    return opens(p, n) || viaTrade(p, n, left - 1);
+  });
+  const hasTurn = p => !!p && !p.enough && p.acts < R.actionsPerRound;
+  const canAct = p => hasTurn(p) && (opens(p, p.m) || viaTrade(p));
 
   /* player phone */
   function phone() {
     const p = S && S.players[me];
     if (!S || !S.made) return `<main class="plain"><h1>Finding the game</h1><p>One moment.</p></main>`;
     const twin = !p && ui.twin && S.players[ui.twin];
-    if (!p || p.gone) return `<main class="plain"><h1>Join the game</h1>${twin ? `<section class="alert"><h2>You're already playing as ${esc(twin.name)}</h2><p>That's open in another tab. To play as a second person, type a new name below.</p>${btn(`Carry on as ${esc(twin.name)} here`, { a: "seat", to: twin.id, sure: 1 }, "main")}</section>` : ""}<p>Game code ${esc(code)}. ${S.round ? "The day has already started. If you're new, you begin with a little less Time. If you're coming back, nothing is lost." : "You'll be given one of four people to be."}</p><form id="join"><label for="name">Your name</label><input id="name" maxlength="18" autocomplete="off" value="${esc(p ? p.name : twin ? "" : store.get("dib-name") || "")}" required><button class="main">${p ? "Come back in" : "Join"}</button></form>${seats()}<p class="leave">${btn(ui.boss ? "This takes over from the current host. Tap again if you run the game" : "Running the game? Host from here", { a: "boss" })}${btn("Just show me the big screen", { a: "watch" })}</p></main>`;
+    if (!p || p.gone) return `<main class="plain"><h1>Join the game</h1>${twin ? `<section class="alert"><h2>You're already playing as ${esc(twin.name)}</h2><p>That's open in another tab. To play as a second person, type a new name below.</p>${btn(`Carry on as ${esc(twin.name)} here`, { a: "seat", to: twin.id, sure: 1 }, "main")}</section>` : ""}${ui.pendingStation ? `<p class="wait">You scanned the ${esc(ui.pendingStation)} sign. Tell us who you are and its tasks unlock.</p>` : ""}<p>Game code ${esc(code)}. ${S.round ? "The day has already started. If you're new, you begin with a little less Time. If you're coming back, nothing is lost." : "You'll be given one of four people to be."}</p><form id="join"><label for="name">Your name</label><input id="name" maxlength="18" autocomplete="off" value="${esc(p ? p.name : twin ? "" : store.get("dib-name") || "")}" required><button class="main">${p ? "Come back in" : "Join"}</button></form>${seats()}<p class="leave">${btn(ui.boss ? "This takes over from the current host. Tap again if you run the game" : "Running the game? Host from here", { a: "boss" })}${btn("Just show me the big screen", { a: "watch" })}</p></main>`;
     const c = P[p.persona];
     let body = "";
     if (S.phase === "lobby") body = intro(p, c, mode === "solo");
@@ -236,7 +240,7 @@
     const dots = `<p class="steps" aria-label="Step ${i + 1} of 3">${[0, 1, 2].map(n => `<i class="${n === i ? "on" : ""}"></i>`).join("")}</p>`;
     const pages = [
       `<h2>Today you are ${c.name}</h2><p class="lead">${c.life}</p><p>The four meters above are what ${c.name} wakes up with. <b>Time, Energy and Safety</b> run from 0 to 10. <b>Money</b> has no cap.</p><p>There are no automatic top-ups between rounds. Recovery comes only from eating, resting and trades.</p>${(o => o.length ? `<details><summary>Be someone else</summary><div class="choose">${o.map(k => btn(P[k].name, { a: "persona", k })).join("")}</div></details>` : `<p class="note">Everyone else is taken.</p>`)(DATA.order.filter(k => ENGINE.canBe(S, p, k)))}`,
-      `<h2>How you finish your day</h2><p class="lead">Complete all ${goals.length} goals and keep every meter above 0 at night. Everyone who finishes wins together.</p><ul class="plainlist">${goals.map(t => `<li><b>${t.name}</b>${t.rounds ? ` <small>(${roundList(t.rounds)})</small>` : ""}</li>`).join("")}</ul><p><b>Stretch goal (just for yourself):</b> ${stretch.name}. It never stops you from finishing — it only breaks ties.</p>${duties.length ? `<p class="need"><b>Duties:</b> ${duties.map(t => `${t.name} (${plainEffect(t.duty)} if undone)`).join(" · ")}</p>` : ""}<p class="note">There is no leaderboard or points score during play.</p>`,
+      `<h2>How you finish your day</h2><p class="lead">Complete all ${goals.length} goals and keep every meter above 0 at night. Everyone who finishes wins together.</p><ul class="plainlist">${goals.map(t => `<li><b>${t.name}</b>${t.rounds ? ` <small>(${roundList(t.rounds)})</small>` : ""}</li>`).join("")}</ul><p><b>Stretch goal (just for yourself):</b> ${stretch.name}. It never stops you from finishing. It only breaks ties.</p>${duties.length ? `<p class="need"><b>Duties:</b> ${duties.map(t => `${t.name} (${plainEffect(t.duty)} if undone)`).join(" · ")}</p>` : ""}<p class="note">There is no leaderboard or points score during play.</p>`,
       `<h2>Four parts of the day</h2><ol class="three"><li><b>Morning, Midday, Evening, Night</b><span>${R.actionsPerRound} actions per round. Midday and Evening bring a Life card. Policy vote comes after Midday.</span></li><li><b>Two ways per task</b><span>Every task has two choices with different costs. Whichever you pick writes a line in your day's diary.</span></li><li><b>Trades &amp; helping</b><span>Your 2 trades work any time and take no action. Helping someone else also takes no action.</span></li></ol><dl class="powers">${c.trades.map(([lbl, d]) => `<div><dt>${lbl}</dt><dd>${fmtDelta(d)} (no action needed)</dd></div>`).join("")}<div><dt>${c.limit[0]}</dt><dd>${c.limit[1]}</dd></div><div><dt>How you help others</dt><dd>${c.helps}</dd></div></dl>`
     ];
     return `<section class="intro">${pages[i]}${dots}<div class="two">${i ? btn("Back", { a: "intro", i: i - 1 }) : ""}${i < 2 ? btn("Next", { a: "intro", i: i + 1 }, "main") : solo ? btn("Start the day", { h: "next" }, "main") : ""}</div>${i === 2 && !solo ? `<p class="wait">You're ready. Waiting for the facilitator to start.</p>` : ""}</section>`;
@@ -256,7 +260,8 @@
   }
 
   function dry(p) {
-    if (!p.dry || !p.dry.length || p.loan !== null || S.round > R.lastLoanRound) return "";
+    if (p.loan !== null || !S.round || S.round > R.lastLoanRound) return "";
+    if (!p.dry || !p.dry.length) { const z = K.filter(k => p.m[k] === 0); return z.length ? `<div class="tools">${z.map(k => btn(`Take the loan after all: ${R.loanGives} ${M[k]}`, { a: "dry", loan: 1, k })).join("")}</div>` : ""; }
     const k = p.dry[0];
     return `<section class="alert"><h2>You've run out of ${M[k]}</h2><p>You can take one loan-app advance per game. If a meter is still at 0 at night, you won't finish your day.</p><div class="choose">${btn(`Take a loan<small>Gain ${R.loanGives} ${M[k]} now. Lose ₹${R.loanCost} after every later round.</small>`, { a: "dry", loan: 1, k }, "main")}${btn("Not now", { a: "dry", k })}</div></section>`;
   }
@@ -271,7 +276,7 @@
   function goalBar(p) {
     const o = ENGINE.outcome(p), left = R.actionsPerRound - p.acts, zero = K.filter(k => p.m[k] === 0);
     const dueNow = o.missedGoals.filter(t => t.rounds && t.rounds.includes(S.round) && S.round === Math.max(...t.rounds));
-    return `<section class="goal"><h2>${p.enough ? "You're done for this round" : left && !canAct(p) ? "Nothing left you can do" : left ? `${left} action${left === 1 ? "" : "s"} left in ${roundName(S.round)}` : "You're done for this round"}</h2>
+    return `<section class="goal"><h2>${p.enough ? "You're done for this round" : left && !canAct(p) ? "Nothing left you can do" : left && !opens(p, p.m) ? "Make a trade to do more" : left ? `${left} action${left === 1 ? "" : "s"} left in ${roundName(S.round)}` : "You're done for this round"}</h2>
       <p class="progress-line"><b>Goals:</b> ${o.goalsDone}/${o.goalTotal}${o.stretchDone ? ` · <span class="up">Stretch done</span>` : ""}${p.loan ? ` · <span class="down">Loan active (−₹${R.loanCost}/round)</span>` : ""}</p>
       ${zero.length ? `<p class="need"><b>${list(zero.map(k => M[k]))} at 0.</b> Recover using a task, a trade${p.loan === null && S.round <= R.lastLoanRound ? ", or a loan" : ""}.</p>` : dueNow.length ? `<p class="warnline"><b>Last chance this round:</b> ${list(dueNow.map(t => t.name))}</p>` : ""}
       ${p.enough && left ? btn("Carry on choosing", { a: "enough" }) : ""}${afterBanner(p)}</section>`;
@@ -416,7 +421,7 @@
     if (a.kind === "task") {
       const t = ENGINE.taskOf(p, a.task), w = ENGINE.wayInfo(t.ways[a.way]), h = ENGINE.helpInfo(w.code);
       folk = ENGINE.helpersFor(S, p, w.code, t.id);
-      title = `${t.name} — ${w.label}`;
+      title = `${t.name}: ${w.label}`;
       defaultPrice = h && h.price ? (h.price.m || 0) : 0;
       baseMoney = w.pay.m || 0;
       showPrice = !["sign2", "chip"].includes(w.code);
@@ -558,7 +563,7 @@
     const now = `<section class="now"><div class="clock">${clock()}</div><p class="today"><b>${c.n}.</b> ${c.x}</p>${R.tanyaCalls.includes(S.round) ? `<p class="law">Tanya loses 1 Energy to late calls at the bell.</p>` : ""}${S.qrRequired ? `<p class="law">QR mode on: scan a station sign to unlock its tasks.</p>` : ""}</section>`;
     const people = `<section class="who"><h2>Who's doing what</h2><ul class="${small ? "small" : ""}">${L.map(p => `<li style="--p:${P[p.persona].colour}">${small ? "" : STORYUI.face(p.persona, 48)}<span><b>${esc(p.name)}</b><small>${P[p.persona].name}: ${state(p)}</small></span><span class="st"><i class="acts">${[0, 1].map(i => `<u class="${i < p.acts ? "f" : ""}"></u>`).join("")}</i></span></li>`).join("")}</ul></section>`;
     const news = `<section class="feed"><h2>Just happened</h2><ul>${feed.map(f => `<li class="${f.k}">${feedLine(f)}</li>`).join("") || "<li>Nothing yet.</li>"}</ul></section>`;
-    const wanted = `<section class="want"><h2>Help needed</h2>${DATA.order.filter(k => want[k]).map(k => { const here = L.filter(p => p.persona === k), n = [...want[k]]; return `<p style="--p:${P[k].colour}"><b>${here.length ? list(here.map(p => esc(p.name))) : "A " + P[k].name}</b> <span>${P[k].helps.toLowerCase()} — wanted by ${list(n.map(esc))}</span></p>`; }).join("") || "<p>Nobody right now.</p>"}</section>`;
+    const wanted = `<section class="want"><h2>Help needed</h2>${DATA.order.filter(k => want[k]).map(k => { const here = L.filter(p => p.persona === k), n = [...want[k]]; return `<p style="--p:${P[k].colour}"><b>${here.length ? list(here.map(p => esc(p.name))) : "A " + P[k].name}</b> <span>${P[k].helps.toLowerCase()}, wanted by ${list(n.map(esc))}</span></p>`; }).join("") || "<p>Nobody right now.</p>"}</section>`;
     return `<div class="board"><div>${now}${wanted}</div><div class="two-up">${people}${news}</div></div>`;
   }
 
@@ -637,7 +642,7 @@
 
   /* home */
   let tale = null;
-  const home = () => `<div class="home"><div class="poster">${$("#poster").innerHTML}</div><main><h1>A Day in Bengaluru</h1><p class="lead">Four people wake up in the same city. 4 rounds, 8 tasks, two ways each — finish your goals with no meter at 0.</p>${NET.ready() ? `<section class="room"><h2>Playing in a room with others</h2><p>Type the code on the big screen. If you're running the game, host it on a laptop or projector.</p><form id="code"><label for="c">Game code</label><div class="two"><input id="c" maxlength="4" autocapitalize="characters" autocomplete="off" required><button class="main">Join</button></div></form><div class="choose">${btn("Host a game", { a: "host" })}${btn("Practise alone (v3)", { a: "solo", k: "tanya" })}</div><div class="choose solo-pick"><small>Or practice as:</small>${DATA.order.map(k => btn(P[k].name, { a: "solo", k }, "tiny")).join("")}</div></section>` : ""}<section class="alone"><h2>Live the day (solo story)</h2><p>A story for one person, about 10 minutes. Whose day will it be?</p><div class="picks">${DATA.order.map(k => `<button data-a="story" data-k="${k}" style="--p:${P[k].colour}">${STORYUI.face(k, 68)}<span><b>${P[k].name}</b>${P[k].role}</span></button>`).join("")}</div></section></main></div>`;
+  const home = () => `<div class="home"><div class="poster">${$("#poster").innerHTML}</div><main><h1>A Day in Bengaluru</h1><p class="lead">Four people wake up in the same city. Pick one, finish your goals, and get to midnight with nothing at 0.</p>${NET.ready() ? `<section class="room"><h2>Playing in a room with others</h2><p>Type the code on the big screen. If you're running the game, host it on a laptop or projector.</p><form id="code"><label for="c">Game code</label><div class="two"><input id="c" maxlength="4" autocapitalize="characters" autocomplete="off" required><button class="main">Join</button></div></form><div class="choose">${btn("Host a game", { a: "host" })}${btn("Practise alone (v3)", { a: "solo", k: "tanya" })}</div><div class="choose solo-pick"><small>Or practise as:</small>${DATA.order.map(k => btn(P[k].name, { a: "solo", k }, "tiny")).join("")}</div></section>` : ""}<section class="alone"><h2>Live the day on your own</h2><p>The same day as a story for one person, about 10 minutes. Whose day will it be?</p><div class="picks">${DATA.order.map(k => `<button data-a="story" data-k="${k}" style="--p:${P[k].colour}">${STORYUI.face(k, 68)}<span><b>${P[k].name}</b>${P[k].role}</span></button>`).join("")}</div></section></main></div>`;
 
   function morph(a, b) {
     if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) return a.replaceWith(b);
@@ -649,13 +654,13 @@
     const A = [...a.childNodes], B = [...b.childNodes]; B.forEach((n, i) => A[i] ? morph(A[i], n) : a.append(n)); A.slice(B.length).forEach(n => n.remove());
   }
   function draw() {
-    let h = mode === "home" ? home() : mode === "story" ? `<nav class="exit"><span>Story for one person</span>${btn("Leave", { s: "home" })}</nav>` + STORYUI.screen(tale) : mode === "watch" ? big() : mode === "host" ? big() + (S && S.made && S.host === hostId ? controls() : "") : phone();
+    let h = mode === "home" ? home() : mode === "moved" ? moved() : mode === "story" ? `<nav class="exit"><span>Story for one person</span>${btn("Leave", { s: "home" })}</nav>` + STORYUI.screen(tale) : mode === "watch" ? big() : mode === "host" ? big() + (S && S.made && S.host === hostId ? controls() : "") : phone();
     if (mode === "solo" && S) h = `<div class="tabs">${btn("Your phone", { a: "view", v: "phone" }, view === "phone" ? "on" : "")}${btn("The room's big screen", { a: "view", v: "big" }, view === "big" ? "on" : "")}${btn("Leave", { a: "leave" })}</div>` + (view === "phone" ? phone() : big()) + controls();
     h = `<div>${mode !== "home" && S && S.build && S.build !== R.build ? `<p class="banner">This screen has a different version from the host's. ${btn("Refresh", { a: "reload" })}</p>` : ""}${msg || !online ? `<p class="banner" role="status">${msg || "Reconnecting. Your moves are safe."}</p>` : ""}</div>` + h;
     const t = document.createElement("template"); t.innerHTML = h;
     const A = [...app.childNodes], B = [...t.content.childNodes]; B.forEach((n, i) => A[i] ? morph(A[i], n) : app.append(n)); A.slice(B.length).forEach(n => n.remove());
   }
-  const keep = () => { try { tale && tale.beat.k !== "end" ? sessionStorage.setItem("dib-tale", JSON.stringify(tale)) : sessionStorage.removeItem("dib-tale"); } catch {} };
+  const keep = () => { try { tale && tale.beat.k !== "end" ? sessionStorage.setItem("dib-tale3", JSON.stringify(tale)) : sessionStorage.removeItem("dib-tale3"); } catch {} };
   let down = null; const sig = b => b ? JSON.stringify(b.dataset) : "";
   document.addEventListener("pointerdown", e => { down = sig(e.target.closest("button")); }, true);
   document.addEventListener("click", e => {
@@ -674,8 +679,8 @@
       if (d.s === "home") { mode = "home"; tale = null; }
       else if (d.s === "next") { tale.flash = null; STORY.next(tale); }
       else if (d.s === "back") tale.out = null;
-      else { if (d.s !== "convert") tale.flash = null; STORY.choose(tale, d.s); }
-      keep(); draw(); if (d.s !== "convert") scrollTo(0, 0); return;
+      else { const tr = d.s.startsWith("trade"); if (!tr) tale.flash = null; STORY.choose(tale, d.s); }
+      keep(); draw(); if (!d.s.startsWith("trade")) scrollTo(0, 0); return;
     }
     const p = S && S.players[me];
     switch (d.a) {
@@ -697,6 +702,7 @@
       case "read": ui.read = true; return draw();
       case "unsure": ui.sure = null; clearTimeout(ui.sureT); return draw();
       case "reload": return location.reload();
+      case "backhere": { const id = me; if (tabs) tabs.postMessage({ code, id }); sess.set("dib-claimed-" + code, "1"); return openRoom(code); }
       case "enough": return send({ a: "enough", on: !!d.on });
       case "afterok": ui.after = null; return draw();
       case "giveto": ui.give = { to: d.to }; return draw();
@@ -716,7 +722,7 @@
       case "to": ui.ask.to = d.to; return draw();
       case "asksend": { const a = ui.ask; ui.ask = null; return send({ a: "ask", kind: a.kind, to: a.to, ...(a.task && { task: a.task, way: a.way, price: +(d.price || 0) }) }); }
       case "answer": { if (Date.now() - (ui.seenAt || 0) < 600) return; return send({ a: "answer", id: d.id, yes: !!d.yes, ...(d.want && { want: +d.want }) }); }
-      case "seat": if (ui.seat !== d.to && !d.sure) { ui.seat = d.to; return draw(); } me = d.to; store.set("dib-me-" + code, me); sess.set("dib-me-" + code, me); sess.set("dib-claimed-" + code, "1"); ui = {}; lastLog = 0; claims = (S.players[me].claims || 0) + 1; return send({ a: "claim" });
+      case "seat": if (ui.seat !== d.to && !d.sure) { ui.seat = d.to; return draw(); } me = d.to; store.set("dib-me-" + code, me); sess.set("dib-me-" + code, me); sess.set("dib-claimed-" + code, "1"); ui = { pendingStation: ui.pendingStation }; lastLog = 0; claims = (S.players[me].claims || 0) + 1; return send({ a: "claim" });
       case "watch": history.replaceState(null, "", "#" + code + "-watch"); scrollTo(0, 0); return openRoom(code, false, true);
       case "boss": if (mode === "player" && !ui.boss) { ui.boss = true; setTimeout(() => { if (ui.boss) { ui.boss = false; draw(); } }, 5000); return draw(); }
         hostId = hostId || NET.uid(); store.set("dib-host-" + code, hostId); mode = "host"; ui = {}; history.replaceState(null, "", "#" + code + "-host"); scrollTo(0, 0); return host({ a: "takehost" });
@@ -765,6 +771,6 @@
     else if (mode === "home") draw();
   };
   addEventListener("hashchange", route);
-  if (!location.hash) try { const t = JSON.parse(sessionStorage.getItem("dib-tale")); if (t && t.beat) { tale = t; mode = "story"; } } catch {}
+  if (!location.hash) try { const t = JSON.parse(sessionStorage.getItem("dib-tale3")); if (t && t.beat) { tale = t; mode = "story"; } } catch {}
   if (mode === "story") draw(); else route();
 })();

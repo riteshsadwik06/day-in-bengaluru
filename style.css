@@ -130,3 +130,5 @@ body:has(.phone) #toast{bottom:88px;top:auto;transform:translate(-50%,12px)}body
 .stretch-col{background:var(--pane);border-top:8px solid var(--p);border-radius:8px;padding:14px}.bigfrac{font:400 44px/1 var(--head);margin:8px 0}.diary-col{background:var(--pane);border-top:8px solid var(--p);border-radius:8px;padding:14px}.diary-col h3{margin-bottom:10px}
 .solo-pick{margin-top:10px;align-items:center}.tiny{min-height:34px;padding:4px 10px;font-size:13px}.qrmode{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}.qrmode input{width:20px;height:20px}.qr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-top:10px}.qr-card{background:#fff;color:#16171b;border-radius:8px;padding:8px;text-align:center}.qr-card svg{width:100%;height:auto;display:block}
 
+
+.roster h3 small{color:#fff;opacity:.92;font-weight:500}
