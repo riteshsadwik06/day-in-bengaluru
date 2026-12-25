@@ -57,7 +57,7 @@ const STORY = ((DATA, T, E) => {
         const g = going(x.code);
         [...new Set([0, g, g + 1])].filter(n => n > (b.tried ?? -1)).forEach(n => add(`way${i}:${n}`, `${x.label}: ${n ? `offer ₹${n}` : "ask as a favour"}`, sum(x.pay, n ? { m: n } : {}), x.get, { maybe: chance(x.code, n) < 1 }));
       });
-      add("skip", "Don't do this", {}, {}, { soft: 1, note: t.duty ? `If you don't, you lose ${K.filter(k => t.duty[k]).map(k => k === "m" ? `₹${-t.duty[k]}` : `${-t.duty[k]} ${M[k]}`).join(" and ")} at the end of Night` : "" });
+      add("skip", t.goal ? "Skip this goal" : "Skip this task", {}, {}, { soft: 1, note: t.goal ? "You won't finish your day" : t.duty ? `If you don't, you lose ${K.filter(k => t.duty[k]).map(k => k === "m" ? `₹${-t.duty[k]}` : `${-t.duty[k]} ${M[k]}`).join(" and ")} at the end of Night` : "" });
     }
     if (b.k === "asked") {
       const h = Object.values(DATA.help).find(x => x.by === s.persona), g = h.price.m || 0;
@@ -67,8 +67,10 @@ const STORY = ((DATA, T, E) => {
       const c = b.c; c.o.forEach((x, i) => o.push({ id: "life" + i, l: x.l || "OK", pay: part(x.d, -1), get: part(x.d, 1), force: 1 }));
       if (c.ask && !b.tried) add("help", c.ask.l, c.ask.price ? { m: c.ask.price } : {}, c.ask.get, { maybe: 1 });
     }
-    if (b.k === "dry") { b.m.forEach(k => add("loan" + k, `Take a loan`, {}, { [k]: R.loanGives }, { note: `One per game. You lose ₹${R.loanCost} after every later round` })); add("stop", "Don't take a loan", {}, {}, { note: "If a meter is still at 0 when Night ends, you won't finish your day" }); }
+    if (b.k === "dry") { b.m.forEach(k => add("loan" + k, `Take a loan`, {}, { [k]: R.loanGives }, { note: `One per game. You pay back ₹${R.loanCost} after each later round` })); add("stop", "Don't take a loan", {}, {}, { note: "If a meter is still at 0 when Night ends, you won't finish your day" }); }
     if (b.k === "vote") b.cards.forEach((c, i) => o.push({ id: "vote" + i, l: c.n, pay: {}, get: {}, note: "Who pays: " + c.who, mine: c[s.persona] || {} }));
+    // at Night, say so when a choice would leave a meter at 0
+    if (s.round === R.rounds && b.k === "task") o.forEach(x => { const z = K.filter(k => x.pay[k] && s.m[k] - x.pay[k] + (x.get[k] || 0) <= 0); if (!x.off && z.length) x.note = `Leaves ${z.map(k => M[k]).join(" and ")} at 0, so you won't finish your day`; });
     // trades cost no time in the day; offer them when they could matter
     if (["task", "asked", "life", "dry"].includes(b.k) && (b.k === "dry" || o.some(x => x.off) || K.some(k => s.m[k] <= 1))) P[s.persona].trades.forEach(([l, d], i) => { if (E.can(s, part(d, -1))) o.push({ id: "trade" + i, l, pay: part(d, -1), get: part(d, 1), aside: 1 }); });
     return o;
@@ -97,7 +99,7 @@ const STORY = ((DATA, T, E) => {
         d = sum(neg(o.pay), o.get); text = finish(s, t, w); diary = true;
       }
     }
-    if (b.k === "asked") { who = b.a[0]; if (id === "no") { text = T.askedNo; s.refused++; } else if (id === "more" && Math.random() > .6) { text = T.haggle[1]; s.refused++; } else { d = sum(neg(o.pay), o.get); text = (id === "more" ? T.haggle[0] + " " : "") + b.a[2]; s.gave++; } }
+    if (b.k === "asked") { who = b.a[0]; if (id === "no") { text = T.askedNo; s.refused++; } else if (id === "more" && Math.random() > .6) { text = T.haggle[1]; s.refused++; } else { d = sum(neg(o.pay), o.get); text = (id === "more" ? T.haggle[0] + " " : "") + b.a[2]; s.gave++; if (/daughter/.test(b.a[1])) s.seen.push("tanyapickup"); } }
     if (b.k === "life") {
       if (id === "help") { who = pick(b.c.ask.who); if (Math.random() < .65) { d = sum(neg(o.pay), o.get); s.got++; text = pick(T.lines[who].yes); } else { b.tried = 1; s.out = { text: pick(T.lines[who].no), d: {}, who, again: true }; return s; } }
       else { d = sum(neg(o.pay), o.get); text = K.some(k => d[k] > 0) && !K.some(k => d[k] < 0) ? "Some good news today." : "You deal with it and carry on."; }
@@ -107,7 +109,7 @@ const STORY = ((DATA, T, E) => {
       const x = E.sameThing(s, b.c), t = x && x.task && task(s, x.task);
       if (t && !s.done[t.id]) { const l = id === "help" ? x.ask : x.ways[+id.slice(4)] || x.ways[0]; s.done[t.id] = { wi: 0, round: s.round, diary: l }; s.diary.push({ r: s.round, name: t.name, text: l }); s.left = s.left.filter(i => i !== t.id); s.queue = s.queue.filter(q => q.id !== t.id); }
     }
-    if (b.k === "dry") { if (id.startsWith("loan")) { s.loan = s.round; d = o.get; text = "You take the loan. You'll lose ₹1 after every later round."; } else text = "You carry on without a loan."; }
+    if (b.k === "dry") { if (id.startsWith("loan")) { s.loan = s.round; d = o.get; text = "You take the loan. You'll pay back ₹1 after each later round."; } else text = "You carry on without a loan."; }
     if (b.k === "vote") { const c = b.cards[+id.slice(4)]; d = c[s.persona] || {}; s.policy = c; text = "Your choice goes ahead. This is what it does for each persona."; }
     s.out = { text, said: s.say || "", d: apply(s, d), other, who, diary, vote: b.k === "vote" ? s.policy : null }; s.say = ""; return s;
   }

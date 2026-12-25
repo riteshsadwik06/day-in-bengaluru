@@ -267,7 +267,7 @@
     },
     {
      "id": "help",
-     "name": "Get help at home for the week",
+     "name": "Get help at home",
      "ways": [
       [
        "Hire a Shantha",
@@ -275,7 +275,7 @@
         "t": 1,
         "e": 1
        },
-       "Hired Shantha for the week. The house runs again.",
+       "Hired Shantha to help at home. The house is in order again.",
        "household"
       ],
       [
@@ -470,12 +470,12 @@
      "name": "Rest",
      "ways": [
       [
-       "Sleep early",
+       "Rest at home",
        {
         "t": -1,
         "e": 2
        },
-       "Slept early. The room was noisy."
+       "Rested at home. The room was noisy."
       ],
       [
        "Sit with the neighbours",
@@ -523,7 +523,7 @@
    },
    "trades": [
     [
-     "Freelance late at night",
+     "Do freelance work",
      {
       "t": -2,
       "e": -1,
@@ -622,7 +622,7 @@
         "t": -3,
         "e": -1
        },
-       "Finished the course module at 1 am."
+       "Studied late and finished the course."
       ],
       [
        "A paid workshop",
@@ -662,19 +662,19 @@
      "name": "Rest",
      "ways": [
       [
-       "Sleep on time",
+       "Rest at home",
        {
         "t": -1,
         "e": 2
        },
-       "Slept by eleven for once."
+       "Got some proper rest for once."
       ],
       [
        "Nap on the bus",
        {
         "e": 1
        },
-       "Dozed on the bus home."
+       "Dozed on the bus."
       ]
      ]
     },

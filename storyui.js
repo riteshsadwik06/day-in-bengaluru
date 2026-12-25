@@ -4,6 +4,8 @@ const STORYUI = (() => {
   const SKY = [["#f08a4b", "#ffd9a3", 232, 74, "#fff1c4"], ["#4ea3dc", "#cdeafb", 250, 34, "#fff3b0"], ["#2f8fd6", "#a7daf8", 150, 22, "#fff3b0"], ["#5d9fce", "#fbdba2", 60, 44, "#ffe08a"], ["#4a3273", "#f0835a", 36, 92, "#ffc46b"], ["#0b1230", "#2a3566", 244, 40, "#f3efd8"]];
   // the cards say "a Kavya"; on screen they are people
   const byName = t => t.replace(/\b(a|an|any) (?=(Tanya|Shantha|Kavya|Manju)\b)/g, "");
+  const your = t => t.replace(/\b(her|his) (daughter|parents|back)\b/g, "your $2");
+  const low = t => { const x = your(t); return x[0].toLowerCase() + x.slice(1); };
   const plain = t => byName(t).replace("Get two different personas to sign your appeal", "Ask someone to back up your appeal").replace(" Every other Manju gains 1 Time too.", "");
   const list = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
   const amt = d => list(K.filter(k => d[k]).map(k => k === "m" ? `₹${Math.abs(d[k])}` : `${Math.abs(d[k])} ${M[k]}`));
@@ -24,9 +26,9 @@ const STORYUI = (() => {
   function scene(s) {
     const r = [0, 1, 4, 5][Math.max(0, s.round - 1)], [a, b, x, y, sun] = SKY[r], g = document.querySelector("#poster").content.querySelectorAll("svg > g")[DATA.order.indexOf(s.persona)], parts = [...g.children].filter((e, i) => i && !(e.tagName === "circle" && +e.getAttribute("r") > 40) && !/^M232 52/.test(e.getAttribute("d") || "")).map(e => e.outerHTML).join("");
     const night = r === 5 ? `<g fill="#fff">${[[20, 150], [66, 138], [118, 160], [180, 142], [300, 148], [-30, 142], [340, 170]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.500"/>`).join("")}</g>` : "";
-    return `<div class="scene"><svg viewBox="-70 128 440 206" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><path fill="url(#sky)" d="M-400 0h1100v360h-1100z"/>${night}<circle cx="${x + 60}" cy="${y + 124}" r="20" fill="${sun}"/><path fill="#16171b" d="M-400 300h1100v60h-1100z"/><g>${parts}</g>${r === 5 ? `<path fill="#0b1230" opacity=".34" d="M-400 0h1100v360h-1100z"/>` : r === 4 ? `<path fill="#4a3273" opacity=".16" d="M-400 0h1100v360h-1100z"/>` : ""}</svg><p>${s.round ? `<b>${DATA.rounds[s.round - 1][0]}</b> ${DATA.rounds[s.round - 1][1]}` : "<b>Before Morning</b>"}</p></div>`;
+    return `<div class="scene"><svg viewBox="-70 128 440 206" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><path fill="url(#sky)" d="M-400 0h1100v360h-1100z"/>${night}<circle cx="${x + 60}" cy="${y + 124}" r="20" fill="${sun}"/><path fill="#16171b" d="M-400 300h1100v60h-1100z"/><g>${parts}</g>${r === 5 ? `<path fill="#0b1230" opacity=".34" d="M-400 0h1100v360h-1100z"/>` : r === 4 ? `<path fill="#4a3273" opacity=".16" d="M-400 0h1100v360h-1100z"/>` : ""}</svg><p>${s.round ? `<b>${DATA.rounds[s.round - 1][0]}</b> ${DATA.rounds[s.round - 1][1]}` : "<b>Start of the day</b>"}</p></div>`;
   }
-  const meters = (s, d) => `<div class="mini">${K.map(k => `<div class="${s.m[k] === 0 ? "out" : s.m[k] === 1 ? "low" : ""} ${d && d[k] ? "moved" : ""}"><span>${M[k]}</span><b>${s.m[k]}</b>${d && d[k] ? `<small>was ${s.m[k] - d[k]}</small>` : ""}<i style="width:${Math.min(100, s.m[k] * 10)}%"></i></div>`).join("")}</div>`;
+  const meters = (s, d) => `<div class="mini">${K.map(k => `<div class="${s.m[k] === 0 ? "out" : s.m[k] === 1 ? "low" : ""} ${d && d[k] ? "moved" : ""}"><span>${M[k]}</span><b>${k === "m" ? "₹" : ""}${s.m[k]}</b>${d && d[k] ? `<small>was ${k === "m" ? "₹" : ""}${s.m[k] - d[k]}</small>` : ""}<i style="width:${Math.min(100, s.m[k] * 10)}%"></i></div>`).join("")}</div>`;
   const say = (k, t) => `<div class="say">${face(k)}<p>${t}</p></div>`;
 
   const names = d => [has(dir(d, 1)) ? `<b class="up">Gain ${amt(dir(d, 1))}</b>` : "", has(dir(d, -1)) ? `<b class="down">Lose ${amt(dir(d, -1))}</b>` : ""].filter(Boolean).join(", ");
@@ -36,7 +38,7 @@ const STORYUI = (() => {
     let h = "", c = "";
     if (b.k === "open") {
       const t = T.open[s.persona], goals = p.tasks.filter(x => x.goal), st = p.tasks.find(x => x.stretch);
-      h = `<div class="say me">${face(s.persona, 84)}<div><h1>${p.name}</h1><p>${p.role}</p></div></div><p class="tell">${t[0]}</p><p class="tell">${t[1]}</p><p><b>Your goals:</b> ${list(goals.map(g => g.name.toLowerCase()))}. Do them all and end Night with none of your four meters at 0.</p><p><b>Stretch goal (optional):</b> ${st.name.toLowerCase()}.</p>`; c = btn("Start", "next", "main");
+      h = `<div class="say me">${face(s.persona, 84)}<div><h1>${p.name}</h1><p>${p.role}</p></div></div><p class="tell">${t[0]}</p><p class="tell">${t[1]}</p><p><b>Your goals:</b> ${list(goals.map(g => low(g.name)))}. Do them all and end Night with none of your four meters at 0.</p><p><b>Stretch goal (optional):</b> ${low(st.name)}.</p>`; c = btn("Start", "next", "main");
     } else if (o) {
       h = (o.said ? (o.who ? say(o.who, o.said) : `<p class="tell">${o.said}</p>`) : "") + (o.who && !o.vote && !o.diary ? say(o.who, o.text) : o.diary ? `<p class="hint">Added to your diary</p><p class="tell">${o.text}</p>` : `<p class="tell">${o.text}</p>`) + (has(o.d) && !o.vote ? `<p class="chg">${change(o.d)}</p>` : "");
       if (o.vote) h += `<ul class="rows">${DATA.order.map(k => `<li><span class="who">${k === s.persona ? "You" : P[k].name}</span><span>${names(o.vote[k] || {}) || "Nothing changes"}</span></li>`).join("")}</ul><p class="hint">Would you choose the same thing as another persona?</p>`;
@@ -45,7 +47,7 @@ const STORYUI = (() => {
     } else if (b.k === "news") {
       const n = b.c[s.persona]; h = notes(b.notes) + `<h2 class="paper">${b.c.n}</h2><p class="tell">${b.c.x}</p><p class="chg">${has(b.hit) ? change(b.hit) + (n[1] ? ` <small>${n[1]}</small>` : "") : `No change for you${n[1] ? ` (${n[1]})` : ""}.`}</p>`; c = btn("Continue", "next", "main");
     } else {
-      if (b.k === "task") { const t = p.tasks.find(x => x.id === b.id); h = `<p class="hint">${t.goal ? "Goal" : t.stretch ? "Stretch goal (optional)" : t.duty ? "Duty" : "Everyday task"}</p><h2>${t.name}</h2><p class="tell">${T.scene[s.persona][b.id]}</p>`; }
+      if (b.k === "task") { const t = p.tasks.find(x => x.id === b.id); h = `<p class="hint">${t.goal ? "Goal" : t.stretch ? "Stretch goal (optional)" : t.duty ? "Duty" : "Everyday task"}</p><h2>${your(t.name)}</h2><p class="tell">${T.scene[s.persona][b.id]}</p>`; }
       if (b.k === "asked") h = say(b.a[0], b.a[1]) + `<p class="hint">What will you say?</p>`;
       if (b.k === "life") h = `<h2>${b.c.n}</h2><p class="tell">${plain(b.c.x)}</p>`;
       if (b.k === "dry") h = notes(b.notes) + `<h2>Your ${list(b.m.map(k => M[k]))} ${b.m.length > 1 ? "are" : "is"} at 0</h2><p class="tell">You can take one loan per game, but not at Night.</p>`;
@@ -58,13 +60,13 @@ const STORYUI = (() => {
     return `<div class="story" style="--p:${p.colour}">${scene(s)}${meters(s, d)}<main><div class="beat">${h}</div><div class="picks2">${c}</div></main></div>`;
   }
   function end(s) {
-    const p = P[s.persona], o = STORY.outcome(s), why = [o.missedGoals.length ? `Goals not done: ${list(o.missedGoals.map(t => t.name.toLowerCase()))}.` : "", o.zero.length ? `${list(o.zero.map(k => M[k]))} at 0 when Night ended.` : ""].filter(Boolean).join(" ");
+    const p = P[s.persona], o = STORY.outcome(s), why = [o.missedGoals.length ? `Goals not done: ${list(o.missedGoals.map(t => low(t.name)))}.` : "", o.zero.length ? `${list(o.zero.map(k => M[k]))} at 0 when Night ended.` : ""].filter(Boolean).join(" ");
     const firsts = DATA.order.map(k => { const t = P[k].tasks.find(x => x.goal), w = ENGINE.wayInfo(t.ways[0]); return `<li><span class="who">${k === s.persona ? "You" : P[k].name}</span><span><b>${t.name}.</b> ${w.label}: ${names(w.base)}</span></li>`; }).join("");
     return `<div class="story" style="--p:${p.colour}">${scene(s)}${meters(s)}<main class="endday"><h1>${o.finished ? "You finished the day" : "You didn't finish the day"}</h1>${notes(s.notes)}<p class="tell">${o.finished ? "All goals done, and no meter at 0." : why}</p><p class="tell">${T.ends[s.persona]}</p>
-    <p><b>Goals:</b> ${o.goalsDone} of ${o.goalTotal}. <b>Stretch goal:</b> ${o.stretchName.toLowerCase()}, ${o.stretchDone ? "done" : "not done"}.${s.loan ? " <b>You took a loan.</b>" : ""}${s.first ? ` <b>First meter to reach 0:</b> ${M[s.first]}.` : ""}</p>
+    <p><b>Goals:</b> ${o.goalsDone} of ${o.goalTotal}. <b>Stretch goal:</b> ${low(o.stretchName)}, ${o.stretchDone ? "done" : "not done"}.${s.loan ? " <b>You took a loan.</b>" : ""}${s.first ? ` <b>First meter to reach 0:</b> ${M[s.first]}.` : ""}</p>
     ${s.diary.length ? `<h2>Your diary</h2><ol class="diary-list">${s.diary.map(d => `<li><span class="rtag">${DATA.rounds[d.r - 1][0]}</span><p>\u201c${d.text}\u201d</p></li>`).join("")}</ol>` : ""}
     <h2>What each persona's first goal costs</h2><ul class="rows">${firsts}</ul><p class="ask">${o.stretchDone ? "You reached your stretch goal. Which persona would find theirs hardest to reach?" : "You didn't reach your stretch goal. Which persona would find theirs easiest to reach?"}</p>
     <h2>Play again as</h2><div class="who4">${DATA.order.filter(k => k !== s.persona).map(k => `<button data-a="story" data-k="${k}">${face(k, 56)}<b>${P[k].name}</b></button>`).join("")}</div>${btn("Back to the home page", "home", "soft")}<p class="note">These people are fictional, and a short game simplifies real lives.</p></main></div>`;
   }
-  return { screen, face, plain: byName };
+  return { screen, face, plain: byName, your };
 })();

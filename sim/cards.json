@@ -7,7 +7,7 @@
     {
      "t": -2
     },
-    "stuck, on calls"
+    "stuck in traffic while on calls"
    ],
    "shantha": [
     {
@@ -32,13 +32,13 @@
     {
      "m": -1
     },
-    "pays the surge"
+    "cabs cost more"
    ],
    "shantha": [
     {
      "t": -2
     },
-    "bus late, wades home"
+    "the bus is late and the road is flooded"
    ],
    "kavya": [
     {
@@ -51,7 +51,7 @@
      "s": -1,
      "e": -1
     },
-    "soaked, busy"
+    "more orders, but riding in heavy rain"
    ]
   },
   {
@@ -74,7 +74,7 @@
     {
      "m": -1
     },
-    "fuel, charging"
+    "fuel and charging cost more"
    ]
   },
   {
@@ -85,7 +85,7 @@
      "s": -1,
      "e": -1
     },
-    "reorg talk"
+    "there is talk of job changes at work"
    ],
    "shantha": [
     {}
@@ -94,7 +94,7 @@
     {
      "s": -1
     },
-    "fewer entry jobs"
+    "there are fewer jobs for freshers"
    ],
    "manju": [
     {}
@@ -113,7 +113,7 @@
      "t": -1,
      "m": -1
     },
-    "late, pay docked"
+    "reaches work late and loses pay"
    ],
    "kavya": [
     {
@@ -125,12 +125,12 @@
      "t": -1,
      "m": -1
     },
-    "missed orders"
+    "misses orders"
    ]
   },
   {
    "n": "Auto and cab strike",
-   "x": "No autos or cabs today.",
+   "x": "Very few autos and cabs are running today.",
    "tanya": [
     {
      "t": -1,
@@ -151,29 +151,29 @@
     {
      "m": 2
     },
-    "bike-taxi demand"
+    "more people book bike taxis"
    ]
   },
   {
    "n": "Bandh",
-   "x": "Shops shut; buses stay off the road.",
+   "x": "Most shops are shut and very few buses are running.",
    "tanya": [
     {
      "t": 1
     },
-    "works from home"
+    "there is less traffic"
    ],
    "shantha": [
     {
      "m": -1
     },
-    "homes cancel"
+    "one house cancels for the day"
    ],
    "kavya": [
     {
      "t": 2
     },
-    "college shut"
+    "classes end early"
    ],
    "manju": [
     {
@@ -189,14 +189,14 @@
     {
      "m": -1
     },
-    "society pays more"
+    "her apartment society pays more"
    ],
    "shantha": [
     {
      "t": -2,
      "e": -1
     },
-    "queue at the tap"
+    "a long queue at the tap"
    ],
    "kavya": [
     {
@@ -216,7 +216,7 @@
     {
      "m": -1
     },
-    "inverter"
+    "pays to run an inverter"
    ],
    "shantha": [
     {
@@ -227,13 +227,13 @@
     {
      "e": -1
     },
-    "studies in the dark"
+    "has to study in the dark"
    ],
    "manju": [
     {
      "e": -2
     },
-    "no shade, no water stops"
+    "rides without shade or water stops"
    ]
   },
   {
@@ -248,24 +248,24 @@
     {
      "m": -1
     },
-    "an employer cuts help"
+    "one house stops hiring her"
    ],
    "kavya": [
     {
      "s": -1
     },
-    "placements frozen"
+    "college placements are on hold"
    ],
    "manju": [
     {
      "m": -1
     },
-    "fewer tech-park orders"
+    "fewer orders from tech parks"
    ]
   },
   {
    "n": "Platform cuts per-order pay",
-   "x": "The app changes its payout formula overnight.",
+   "x": "The delivery app now pays less for each order.",
    "tanya": [
     {}
    ],
@@ -288,7 +288,7 @@
     {
      "e": -1
     },
-    "paid sick leave"
+    "is ill, but gets paid sick leave"
    ],
    "shantha": [
     {
@@ -337,10 +337,10 @@
   },
   {
    "n": "New Metro line opens",
-   "x": "A new stretch opens to the public.",
+   "x": "A new Metro line opens to the public.",
    "tanya": [
     {},
-    "drives"
+    "she drives to work"
    ],
    "shantha": [
     {
@@ -370,13 +370,13 @@
      "m": 1,
      "e": -2
     },
-    "festival cleaning, bonus"
+    "extra cleaning, with a bonus"
    ],
    "kavya": [
     {
      "t": 1
     },
-    "holidays"
+    "college is closed for the holidays"
    ],
    "manju": [
     {
@@ -587,7 +587,7 @@
    },
    {
     "n": "Festival bonus",
-    "x": "One family gives a month's extra pay.",
+    "x": "One family gives you a festival bonus.",
     "o": [
      {
       "d": {
@@ -607,7 +607,7 @@
       }
      },
      {
-      "l": "Refuse: you might lose the house",
+      "l": "Refuse: you might lose this job",
       "d": {
        "s": -1
       }

@@ -216,6 +216,12 @@ const ENGINE = (DATA => {
         if (p.m.t > 1) change(S, p, { t: -Math.min(R.lateTime, p.m.t - 1) }, "Joined late");
       }
     },
+    // two players agree to exchange personas before the game starts
+    swap(S, a) {
+      const p = S.players[a.by], q = S.players[a.to];
+      if (S.phase !== "lobby" || !p || !q || p.gone || q.gone || p.persona === q.persona) return;
+      const k = p.persona; setPersona(p, q.persona); setPersona(q, k); S.swapped = { by: p.id, to: q.id, n: (S.swapped ? S.swapped.n : 0) + 1 };
+    },
     persona(S, a) { const p = S.players[a.by]; if (p && P[a.persona] && S.phase === "lobby" && canBe(S, p, a.persona)) setPersona(p, a.persona); },
     takehost(S, a) { S.host = a.by; },
     claim(S, a) { const p = S.players[a.by]; if (p) { p.claims = (p.claims || 0) + 1; if (p.gone) DO.join(S, { by: p.id }); } },
@@ -239,7 +245,10 @@ const ENGINE = (DATA => {
       if (!["lobby", "between"].includes(S.phase) || !alive(S).length) return;
       const r = S.round + 1;
       if (r > R.rounds) return;
-      S.round = r; S.phase = "news"; S.city = S.cityDeck[(r - 1) % S.cityDeck.length]; S.cityLog.push(S.city);
+      S.round = r; S.phase = "news"; 
+      // skip a City card that contradicts a policy already voted in
+      const no = new Set(S.votes.map(v => (DATA.notAfter || {})[DATA.policy[v.win].n]).filter(Boolean)), at = S.cityDeck.findIndex(i => !S.cityLog.includes(i) && !no.has(DATA.city[i].n));
+      S.city = S.cityDeck[Math.max(0, at)]; S.cityLog.push(S.city);
       for (const p of alive(S)) { p.acts = 0; p.enough = false; p.life = null; }
     },
     go(S, a) {
@@ -267,7 +276,7 @@ const ENGINE = (DATA => {
       completeTask(S, p, t, wi);
       S.feed.push({ k: "task", p: p.id, task: t.id, name: t.name, way: w.label, diary: w.diary, r: S.round });
       refreshDry(S, p);
-      S.undo[p.id] = was;
+      S.undo[p.id] = was; was.undoes = t.name;
     },
     trade(S, a) {
       const p = S.players[a.by];
@@ -280,17 +289,19 @@ const ENGINE = (DATA => {
       p.tradesUsed = (p.tradesUsed || 0) + 1;
       S.feed.push({ k: "trade", p: p.id, label, r: S.round });
       refreshDry(S, p);
-      if (was) S.undo[p.id] = was;
+      if (was) { S.undo[p.id] = was; was.undoes = label; }
     },
     dry(S, a) {
       const p = S.players[a.by];
       if (!p || p.gone || !["act", "between", "vote", "news"].includes(S.phase)) return;
       if (a.loan) {
         if (S.round > R.lastLoanRound || p.loan !== null || !K.includes(a.k) || p.m[a.k] !== 0) return;
+        const was = S.phase === "act" ? snap(p) : null;
         p.loan = { round: S.round, k: a.k };
         change(S, p, { [a.k]: R.loanGives }, "Loan");
         S.feed.push({ k: "loan", p: p.id, m: a.k, r: S.round });
         refreshDry(S, p);
+        if (was) { S.undo[p.id] = was; was.undoes = "Loan"; }
       } else {
         p.dry = null;
       }
@@ -303,12 +314,13 @@ const ENGINE = (DATA => {
     undo(S, a) {
       const u = S.undo[a.by];
       if (u && S.phase === "act") {
-        const p = S.players[a.by], wasActs = p.acts, wasTrades = p.tradesUsed || 0, scanned = p.scanned;
+        const p = S.players[a.by], wasActs = p.acts, wasTrades = p.tradesUsed || 0, hadLoan = p.loan, scanned = p.scanned;
         Object.keys(p).forEach(k => { if (!(k in u)) delete p[k]; });
-        Object.assign(p, clone(u)); p.scanned = scanned;
-        if (p.acts < wasActs || (p.tradesUsed || 0) < wasTrades) {
+        Object.assign(p, clone(u)); p.scanned = scanned; delete p.undoes;
+        const noLoan = hadLoan && !p.loan;
+        if (noLoan || p.acts < wasActs || (p.tradesUsed || 0) < wasTrades) {
           for (let i = S.feed.length - 1; i >= 0; i--) {
-            if (S.feed[i].p === p.id && ((p.acts < wasActs && S.feed[i].k === "task") || ((p.tradesUsed || 0) < wasTrades && S.feed[i].k === "trade"))) {
+            if (S.feed[i].p === p.id && ((noLoan && S.feed[i].k === "loan") || (p.acts < wasActs && S.feed[i].k === "task") || ((p.tradesUsed || 0) < wasTrades && S.feed[i].k === "trade"))) {
               S.feed.splice(i, 1); break;
             }
           }
@@ -405,15 +417,18 @@ const ENGINE = (DATA => {
     },
     give(S, a) {
       const p = S.players[a.by], q = S.players[a.to];
-      if (!p || !q || q.gone || p === q || S.phase !== "act" || !["m", "t"].includes(a.k) || p.m[a.k] < 1) return;
-      if (a.k === "t" && q.m.t >= capOf("t")) return;
-      change(S, p, { [a.k]: -1 }, `Gave to ${q.name}`);
-      change(S, q, { [a.k]: 1 }, `A gift from ${p.name}`);
-      p.gifts = (p.gifts || 0) + 1;
-      const same = p.diary.find(d => d.gift && d.r === S.round && d.to === q.id && d.k === a.k), n = same ? same.n + 1 : 1, text = `Gave ${q.name} ${a.k === "m" ? `₹${n}` : `${n} Time`}.`;
+      if (!p || !q || q.gone || p === q || S.phase !== "act" || !["m", "t"].includes(a.k)) return;
+      const amount = Math.max(1, a.n | 0);
+      if (p.m[a.k] < amount || (a.k === "t" && q.m.t + amount > capOf("t"))) return;
+      change(S, p, { [a.k]: -amount }, `Gave to ${q.name}`);
+      change(S, q, { [a.k]: amount }, `A gift from ${p.name}`);
+      p.gifts = (p.gifts || 0) + amount; p.gave_ = p.gave_ || { m: 0, t: 0 }; p.gave_[a.k] += amount;
+      const same = p.diary.find(d => d.gift && d.r === S.round && d.to === q.id && d.k === a.k), n = (same ? same.n : 0) + amount, text = `Gave ${q.name} ${a.k === "m" ? `₹${n}` : `${n} Time`}.`;
       if (same) { same.n = n; same.text = text; } else p.diary.push({ r: S.round, name: "Helping out", text, help: true, gift: true, to: q.id, k: a.k, n });
-      S.feed.push({ k: "gift", p: p.id, q: q.id, m: a.k, r: S.round });
-      S.gifts.push({ from: p.id, to: q.id, k: a.k, round: S.round });
+      const last = S.feed[S.feed.length - 1];
+      if (last && last.k === "gift" && last.p === p.id && last.q === q.id && last.m === a.k && last.r === S.round) last.n += amount;
+      else S.feed.push({ k: "gift", p: p.id, q: q.id, m: a.k, n: amount, r: S.round });
+      S.gifts.push({ from: p.id, to: q.id, k: a.k, n: amount, round: S.round });
       refreshDry(S, p); refreshDry(S, q);
       delete S.undo[p.id]; delete S.undo[q.id];
     },

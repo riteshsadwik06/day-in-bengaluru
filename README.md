@@ -15,6 +15,8 @@
 - **Late calls**: Tanya loses 1 Energy after Midday and after Evening.
 - **Policy vote**: after Midday. Votes are weighted: Tanya 3, Kavya 2, Shantha and Manju 1. Each player privately sees what each of the 3 options does for them before voting.
 - **Life cards about your own tasks**: Kavya's exam fee, Tanya's daycare and Manju's blocked ID are the same thing as the task on their list. Settling the card settles the task, and the card isn't dealt once the task is done (`sameThing` in `data.js`).
+- **Contradictions**: a City card that contradicts the policy the room voted in isn't drawn afterwards (`notAfter` in `data.js`).
+- **Swapping personas**: before the game starts, a player can swap with another player under "Change persona".
 - **Loan-app advance**: once per game if a meter hits `0` (rounds 1–3): `+3` to that meter now, `−₹1` after every later round.
 - **Winning**: finish all your goals with no meter at `0` at night. Everyone who finishes wins together. Tie-break (if wanted): stretch goal first, then help given.
 

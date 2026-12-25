@@ -40,8 +40,8 @@ P = {
     dict(id="work", name="Ship the release", ways=[
        ("Stay late and see it through", {"t": -1, "e": -1, "s": 1}, "Stayed late. The release went out clean."),
        ("Hand it to the team", {"s": -1, "t": 1}, "Handed the release to the team and hoped.")]),
-    dict(id="help", name="Get help at home for the week", ways=[
-       ("Hire a Shantha", {"t": 1, "e": 1}, "Hired Shantha for the week. The house runs again.", "household"),
+    dict(id="help", name="Get help at home", ways=[
+       ("Hire a Shantha", {"t": 1, "e": 1}, "Hired Shantha to help at home. The house is in order again.", "household"),
        ("Book a cleaner on an app", {"m": -3, "t": 1, "e": 1}, "Booked an app cleaner. A stranger in the house.")]),
    ]),
  "shantha": dict(name="Shantha", type="Domestic worker", start=dict(t=3, m=2, e=6, s=4),
@@ -66,14 +66,14 @@ P = {
        ("Cook at home", {"t": -1, "e": 2}, "Cooked ragi mudde for everyone."),
        ("Street food", {"m": -1, "e": 2}, "Ate idli at the cart near the society.")]),
     dict(id="rest", name="Rest", ways=[
-       ("Sleep early", {"t": -1, "e": 2}, "Slept early. The room was noisy."),
+       ("Rest at home", {"t": -1, "e": 2}, "Rested at home. The room was noisy."),
        ("Sit with the neighbours", {"t": -1, "e": 1, "s": 1}, "Sat with the neighbours. They'll watch the kids tomorrow.")]),
     dict(id="welfare", name="Register for a welfare card", ways=[
        ("Ask a Kavya to fill it online", {"s": 2}, "Kavya filled the form on her phone in ten minutes.", "form"),
        ("Queue at the ward office", {"t": -3, "s": 2}, "Queued three hours for a form I couldn't read.")]),
    ]),
  "kavya": dict(name="Kavya", type="Student", start=dict(t=4, m=2, e=6, s=5),
-   trades=[("Freelance late at night", {"t": -2, "e": -1, "m": 1}), ("Take an auto, not the dark road", {"m": -1, "s": 1})],
+   trades=[("Do freelance work", {"t": -2, "e": -1, "m": 1}), ("Take an auto, not the dark road", {"m": -1, "s": 1})],
    tasks=[
     dict(id="reach", name="Reach college", goal=True, rounds=[1], ways=[
        ("Bus and a walk", {"t": -1, "e": -1}, "Stood for 50 minutes on the bus."),
@@ -85,14 +85,14 @@ P = {
        ("Walk the unlit road", {"s": -1}, "Walked the last stretch with my phone torch on."),
        ("An auto", {"m": -2}, "Took an auto home. Appa asked why I was late.")]),
     dict(id="skill", name="Finish the online course", stretch=True, ways=[
-       ("Study late", {"t": -3, "e": -1}, "Finished the course module at 1 am."),
+       ("Study late", {"t": -3, "e": -1}, "Studied late and finished the course."),
        ("A paid workshop", {"m": -2, "t": -1}, "Paid for the weekend workshop.")]),
     dict(id="eat", name="Eat a proper meal", ways=[
        ("Eat at home", {"t": -1, "e": 2}, "Amma kept rice for me."),
        ("Order from a Manju", {"m": -1, "e": 2}, "Ordered in while studying. Felt rich.", "delivery")]),
     dict(id="rest", name="Rest", ways=[
-       ("Sleep on time", {"t": -1, "e": 2}, "Slept by eleven for once."),
-       ("Nap on the bus", {"e": 1}, "Dozed on the bus home.")]),
+       ("Rest at home", {"t": -1, "e": 2}, "Got some proper rest for once."),
+       ("Nap on the bus", {"e": 1}, "Dozed on the bus.")]),
     dict(id="work", name="Work at the café", rounds=[2, 3], ways=[
        ("A full shift", {"t": -2, "e": -1, "m": 2}, "Four hours at the café counter."),
        ("Post from home", {"t": -1, "m": 1}, "Did the café's posts from home.")]),

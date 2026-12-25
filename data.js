@@ -5,7 +5,7 @@
 const DATA = {
   "rules": {
     "version": "v3",
-    "build": 21,
+    "build": 22,
     "rounds": 4,
     "actionsPerRound": 2,
     "minutesPerRound": 8,
@@ -336,7 +336,7 @@ const DATA = {
         },
         {
           "id": "help",
-          "name": "Get help at home for the week",
+          "name": "Get help at home",
           "ways": [
             [
               "Hire a Shantha",
@@ -344,7 +344,7 @@ const DATA = {
                 "t": 1,
                 "e": 1
               },
-              "Hired Shantha for the week. The house runs again.",
+              "Hired Shantha to help at home. The house is in order again.",
               "household"
             ],
             [
@@ -555,12 +555,12 @@ const DATA = {
           "name": "Rest",
           "ways": [
             [
-              "Sleep early",
+              "Rest at home",
               {
                 "t": -1,
                 "e": 2
               },
-              "Slept early. The room was noisy."
+              "Rested at home. The room was noisy."
             ],
             [
               "Sit with the neighbours",
@@ -614,7 +614,7 @@ const DATA = {
       },
       "trades": [
         [
-          "Freelance late at night",
+          "Do freelance work",
           {
             "t": -2,
             "e": -1,
@@ -721,7 +721,7 @@ const DATA = {
                 "t": -3,
                 "e": -1
               },
-              "Finished the course module at 1 am."
+              "Studied late and finished the course."
             ],
             [
               "A paid workshop",
@@ -763,19 +763,19 @@ const DATA = {
           "name": "Rest",
           "ways": [
             [
-              "Sleep on time",
+              "Rest at home",
               {
                 "t": -1,
                 "e": 2
               },
-              "Slept by eleven for once."
+              "Got some proper rest for once."
             ],
             [
               "Nap on the bus",
               {
                 "e": 1
               },
-              "Dozed on the bus home."
+              "Dozed on the bus."
             ]
           ],
           "station": "Home"
@@ -1083,7 +1083,7 @@ const DATA = {
         {
           "t": -2
         },
-        "stuck, on calls"
+        "stuck in traffic while on calls"
       ],
       "shantha": [
         {
@@ -1108,13 +1108,13 @@ const DATA = {
         {
           "m": -1
         },
-        "pays the surge"
+        "cabs cost more"
       ],
       "shantha": [
         {
           "t": -2
         },
-        "bus late, wades home"
+        "the bus is late and the road is flooded"
       ],
       "kavya": [
         {
@@ -1127,7 +1127,7 @@ const DATA = {
           "s": -1,
           "e": -1
         },
-        "soaked, busy"
+        "more orders, but riding in heavy rain"
       ]
     },
     {
@@ -1150,7 +1150,7 @@ const DATA = {
         {
           "m": -1
         },
-        "fuel, charging"
+        "fuel and charging cost more"
       ]
     },
     {
@@ -1161,7 +1161,7 @@ const DATA = {
           "s": -1,
           "e": -1
         },
-        "reorg talk"
+        "there is talk of job changes at work"
       ],
       "shantha": [
         {}
@@ -1170,7 +1170,7 @@ const DATA = {
         {
           "s": -1
         },
-        "fewer entry jobs"
+        "there are fewer jobs for freshers"
       ],
       "manju": [
         {}
@@ -1189,7 +1189,7 @@ const DATA = {
           "t": -1,
           "m": -1
         },
-        "late, pay docked"
+        "reaches work late and loses pay"
       ],
       "kavya": [
         {
@@ -1201,12 +1201,12 @@ const DATA = {
           "t": -1,
           "m": -1
         },
-        "missed orders"
+        "misses orders"
       ]
     },
     {
       "n": "Auto and cab strike",
-      "x": "No autos or cabs today.",
+      "x": "Very few autos and cabs are running today.",
       "tanya": [
         {
           "t": -1,
@@ -1227,29 +1227,29 @@ const DATA = {
         {
           "m": 2
         },
-        "bike-taxi demand"
+        "more people book bike taxis"
       ]
     },
     {
       "n": "Bandh",
-      "x": "Shops shut; buses stay off the road.",
+      "x": "Most shops are shut and very few buses are running.",
       "tanya": [
         {
           "t": 1
         },
-        "works from home"
+        "there is less traffic"
       ],
       "shantha": [
         {
           "m": -1
         },
-        "homes cancel"
+        "one house cancels for the day"
       ],
       "kavya": [
         {
           "t": 2
         },
-        "college shut"
+        "classes end early"
       ],
       "manju": [
         {
@@ -1265,14 +1265,14 @@ const DATA = {
         {
           "m": -1
         },
-        "society pays more"
+        "her apartment society pays more"
       ],
       "shantha": [
         {
           "t": -2,
           "e": -1
         },
-        "queue at the tap"
+        "a long queue at the tap"
       ],
       "kavya": [
         {
@@ -1292,7 +1292,7 @@ const DATA = {
         {
           "m": -1
         },
-        "inverter"
+        "pays to run an inverter"
       ],
       "shantha": [
         {
@@ -1303,13 +1303,13 @@ const DATA = {
         {
           "e": -1
         },
-        "studies in the dark"
+        "has to study in the dark"
       ],
       "manju": [
         {
           "e": -2
         },
-        "no shade, no water stops"
+        "rides without shade or water stops"
       ]
     },
     {
@@ -1324,24 +1324,24 @@ const DATA = {
         {
           "m": -1
         },
-        "an employer cuts help"
+        "one house stops hiring her"
       ],
       "kavya": [
         {
           "s": -1
         },
-        "placements frozen"
+        "college placements are on hold"
       ],
       "manju": [
         {
           "m": -1
         },
-        "fewer tech-park orders"
+        "fewer orders from tech parks"
       ]
     },
     {
       "n": "Platform cuts per-order pay",
-      "x": "The app changes its payout formula overnight.",
+      "x": "The delivery app now pays less for each order.",
       "tanya": [
         {}
       ],
@@ -1364,7 +1364,7 @@ const DATA = {
         {
           "e": -1
         },
-        "paid sick leave"
+        "is ill, but gets paid sick leave"
       ],
       "shantha": [
         {
@@ -1413,10 +1413,10 @@ const DATA = {
     },
     {
       "n": "New Metro line opens",
-      "x": "A new stretch opens to the public.",
+      "x": "A new Metro line opens to the public.",
       "tanya": [
         {},
-        "drives"
+        "she drives to work"
       ],
       "shantha": [
         {
@@ -1446,13 +1446,13 @@ const DATA = {
           "m": 1,
           "e": -2
         },
-        "festival cleaning, bonus"
+        "extra cleaning, with a bonus"
       ],
       "kavya": [
         {
           "t": 1
         },
-        "holidays"
+        "college is closed for the holidays"
       ],
       "manju": [
         {
@@ -1663,7 +1663,7 @@ const DATA = {
       },
       {
         "n": "Festival bonus",
-        "x": "One family gives a month's extra pay.",
+        "x": "One family gives you a festival bonus.",
         "o": [
           {
             "d": {
@@ -1683,7 +1683,7 @@ const DATA = {
             }
           },
           {
-            "l": "Refuse: you might lose the house",
+            "l": "Refuse: you might lose this job",
             "d": {
               "s": -1
             }
@@ -1986,12 +1986,16 @@ const DATA = {
       "Referred by?": { "skipAfter": "form" }
     },
     "tanya": {
-      "Daycare closes at 7": { "task": "pickup", "ways": ["Left work early to pick her up."], "ask": "Paid Shantha to fetch her. Felt guilty all evening." }
+      "Daycare closes at 7": { "task": "pickup", "ways": ["Left work early to pick her up."], "ask": "Paid Shantha to pick her up." }
     },
     "manju": {
       "ID blocked": { "task": "appeal", "ways": ["My ID was blocked and I lost the pay."], "ask": "Two strangers signed my appeal. ID back." }
     }
   },
+  // City cards that would contradict a policy the room has already voted in
+  "notAfter": { "Cap water-tanker prices": "Water tanker prices double", "Rest stops for riders: shade, water, toilets": "Heatwave and power cuts", "Desilt the stormwater drains": "Rain surge 2.5×" },
+  // what the helper is asked to do when the request comes from a Life card
+  "lifeAsk": { "Daycare closes at 7": "pick up Tanya's daughter", "Cook quits": "cook for them", "Employer family away": "hire them for now", "New gate app": "set up the gate app for them", "Referred by?": "write them a referral", "Laptop crash": "lend them a laptop", "Exam fee due": "chip in ₹1 for their exam fee", "Wrong pin-drop": "translate for them", "ID blocked": "sign their appeal" },
   "policy": [
     {
       "n": "Rest stops for riders: shade, water, toilets",
